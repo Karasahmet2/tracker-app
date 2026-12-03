@@ -19,8 +19,54 @@ export const DEFAULTS = {
   runGoalLog: null,              // [{ from: 'YYYY-MM-DD' (a Monday), goal, bonus }]
   noteColor: 'yellow',           // colour the next quick note starts with
   lastBackup: 0,                 // when a backup file was last saved (Update 7)
-  backupSnooze: 0                // "remind me later" until this time
+  backupSnooze: 0,               // "remind me later" until this time
+  // Update 9: drinks other than water. Only water counts toward the goal.
+  drinkTypes: [
+    { id: 'tea', name: 'Tea', color: '#C8322B', sizes: [{ ml: 100, label: 'Tea glass' }, { ml: 200, label: 'Cup' }, { ml: 300, label: 'Mug' }, { ml: 500, label: 'Pot' }] },
+    { id: 'coffee', name: 'Coffee', color: '#A9744F', sizes: [{ ml: 70, label: 'Turkish' }, { ml: 40, label: 'Espresso' }, { ml: 250, label: 'Mug' }] },
+    { id: 'cola', name: 'Cola', color: '#2A1714', sizes: [{ ml: 330, label: 'Can' }, { ml: 500, label: 'Bottle' }, { ml: 250, label: 'Glass' }] }
+  ]
 };
+
+// =========================================================
+// Update 9: drink types. A drink's `type` is 'water' (or missing,
+// for drinks saved before Update 9), a type id from settings, or
+// 'other' for a one-time drink that keeps its own name and colour.
+// =========================================================
+export const OTHER_COLOR = '#A88BF5';
+export const DRINK_COLORS = ['#A88BF5', '#F5B544', '#5BD18B', '#F27AB6', '#E8EEF8', '#F28C3A', '#C8322B', '#A9744F', '#2A1714'];
+export const isWater = (d) => !d.type || d.type === 'water';
+export const visibleTypes = () => (state.settings.drinkTypes || []).filter((t) => !t.hidden);
+export const typeById = (id) => (state.settings.drinkTypes || []).find((t) => t.id === id) || null;
+// name and colour to show for one drink
+export function drinkLook(d) {
+  if (isWater(d)) return { id: 'water', name: 'Water', color: 'var(--water)' };
+  const t = typeById(d.type);
+  if (t) return { id: t.id, name: t.name, color: t.color };
+  return { id: 'other', name: d.name || 'Other', color: d.color || OTHER_COLOR };
+}
+// a colour too dark to see on the dark themes gets a light rim
+export const isDarkColor = (c) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false;
+  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
+};
+
+const cleanDrink = (d) => {
+  const out = { id: d.id, ts: d.ts, ml: Math.round(d.ml), type: d.type || 'water' };
+  if (out.type === 'other') { out.name = String(d.name || 'Other').trim().slice(0, 30) || 'Other'; out.color = d.color || OTHER_COLOR; }
+  return out;
+};
+
+export async function addDrinkType({ name, color = OTHER_COLOR, sizes = [] }) {
+  const t = { id: 't' + uid(), name: String(name).trim().slice(0, 30) || 'Drink', color, sizes };
+  await setSetting('drinkTypes', [...(state.settings.drinkTypes || []), t]);
+  return t;
+}
+export async function updateDrinkType(id, changes) {
+  const list = (state.settings.drinkTypes || []).map((t) => (t.id === id ? { ...t, ...changes } : t));
+  await setSetting('drinkTypes', list);
+}
 
 export const state = {
   settings: { ...DEFAULTS },
@@ -81,8 +127,9 @@ export async function setSetting(key, value) {
   emit();
 }
 
-export async function addDrink(ml, ts = Date.now()) {
-  const d = { id: uid(), ts, ml: Math.round(ml) };
+// type: 'water' (default), a drink type id, or 'other' with { name, color }
+export async function addDrink(ml, ts = Date.now(), type = 'water', extra = {}) {
+  const d = cleanDrink({ id: uid(), ts, ml, type, ...extra });
   state.drinks.push(d);
   state.drinks.sort((a, b) => a.ts - b.ts);
   await db.putDrink(d);
@@ -111,7 +158,8 @@ export async function updateDrink(id, changes) {
   const before = { ...d };
   Object.assign(d, changes);
   state.drinks.sort((a, b) => a.ts - b.ts);
-  await db.putDrink({ id: d.id, ts: d.ts, ml: d.ml });
+  Object.assign(d, cleanDrink(d));
+  await db.putDrink({ ...d });
   emit();
   return before;
 }
@@ -121,10 +169,26 @@ export async function restoreDrink(id) { return restoreItem(id); }
 export async function reloadAll() { await load(); emit(); }
 
 // ---------- questions pages ask ----------
+// Water only: this is what fills the bottle and counts toward the goal.
 export function drinksOn(key = dayKey(Date.now())) {
+  return state.drinks.filter((d) => isWater(d) && dayKey(d.ts) === key);
+}
+// Every drink on a day (water, tea, coffee, …)
+export function allDrinksOn(key = dayKey(Date.now())) {
   return state.drinks.filter((d) => dayKey(d.ts) === key);
 }
+export const otherDrinksOn = (key) => allDrinksOn(key).filter((d) => !isWater(d));
 export const totalOn = (key) => drinksOn(key).reduce((s, d) => s + d.ml, 0);
+// other drinks of a day, grouped: [{ id, name, color, ml, count }]
+export function otherSummary(key) {
+  const g = new Map();
+  otherDrinksOn(key).forEach((d) => {
+    const L = drinkLook(d); const k = L.id === 'other' ? 'other:' + L.name : L.id;
+    const e = g.get(k) || { ...L, ml: 0, count: 0 };
+    e.ml += d.ml; e.count += 1; g.set(k, e);
+  });
+  return [...g.values()];
+}
 
 // =========================================================
 // Running (Update 5). Goals are per week, Monday to Sunday.

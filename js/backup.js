@@ -37,7 +37,11 @@ export async function loadBackup(file) {
   if (!data || data.kind !== BACKUP_KIND || !Array.isArray(data.drinks)) throw new Error("That file isn't a tracker backup.");
   const clean = {
     drinks: data.drinks.filter((d) => d && typeof d.id === 'string' && Number.isFinite(d.ts) && Number.isFinite(d.ml))
-      .map((d) => ({ id: d.id, ts: d.ts, ml: d.ml })),
+      .map((d) => {
+        const out = { id: d.id, ts: d.ts, ml: d.ml, type: typeof d.type === 'string' && d.type ? d.type : 'water' };
+        if (out.type === 'other') { out.name = String(d.name || 'Other').slice(0, 30); out.color = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : '#A88BF5'; }
+        return out;
+      }),
     runs: (data.runs || []).filter((r) => r && typeof r.id === 'string' && Number.isFinite(r.ts) && Number.isFinite(r.km))
       .map((r) => ({ id: r.id, ts: r.ts, km: r.km, sec: Number(r.sec) || 0, where: r.where === 'treadmill' ? 'treadmill' : 'outdoor', incline: Number(r.incline) || 0 })),
     notes: (data.notes || []).filter((n) => n && typeof n.id === 'string' && Number.isFinite(n.ts) && typeof n.text === 'string')

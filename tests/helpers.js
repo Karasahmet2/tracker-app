@@ -79,7 +79,23 @@ async function seedDrinks(page, rows) {
   await page.waitForSelector('#view > *');
 }
 
+// Like seedDrinks, but each row can say what it was: [['2026-11-17T09:15', 100, 'tea'], …]
+async function seedTyped(page, rows) {
+  await page.evaluate((rows) => new Promise((resolve, reject) => {
+    const req = indexedDB.open('tracker');
+    req.onsuccess = () => {
+      const tx = req.result.transaction('drinks', 'readwrite');
+      rows.forEach(([t, ml, type], i) => tx.objectStore('drinks').put({ id: 'typed' + i, ts: new Date(t).getTime(), ml, type: type || 'water' }));
+      tx.oncomplete = () => { req.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  }), rows);
+  await page.reload();
+  await page.waitForSelector('#view > *');
+}
+
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 function eq(a, b, msg) { if (a !== b) throw new Error(`${msg}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); }
 
-module.exports = { openApp, addCup, turnOffAsk, seedDrinks, text, assert, eq, ROOT, startServer };
+module.exports = { openApp, addCup, turnOffAsk, seedDrinks, seedTyped, text, assert, eq, ROOT, startServer };

@@ -5,9 +5,11 @@
 //             #/calendar/day/2026-11-17
 // Days fill like the bottle; drinks past the goal show as "extra".
 // =========================================================
-import { state, drinksOn, goalFor } from './state.js';
+import { state, drinksOn, goalFor, allDrinksOn, otherSummary, isWater, drinkLook, isDarkColor } from './state.js';
 import { $, esc, icons, hhmm, dayKey, fmtMl, fmtL } from './ui.js';
-import { timelineHTML, openAddDrinkSheet } from './water.js';
+import { timelineHTML, openAddDrinkSheet, drinkRows, rowNote, drinkIcon, dot } from './water.js';
+
+let dayFilter = 'all';             // Day page list: all | water | other
 
 const VIEWS = ['day', 'week', 'month'];           // zoom order, most detailed first
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -24,7 +26,7 @@ export const href = (view, key, habit = 'water') => `#/calendar/${habit === 'wat
 // Totals for every day, worked out once per page draw
 function totalsByDay() {
   const out = {};
-  state.drinks.forEach((d) => { const k = dayKey(d.ts); out[k] = (out[k] || 0) + d.ml; });
+  state.drinks.forEach((d) => { if (d.type && d.type !== 'water') return; const k = dayKey(d.ts); out[k] = (out[k] || 0) + d.ml; });
   return out;
 }
 
@@ -217,16 +219,17 @@ function mountDay(view, key) {
   const isToday = key === todayKey();
   const next = dayKey(addDays(date, 1));
 
+  const all = allDrinksOn(key);
+  const others = otherSummary(key);
+  const otherMl = others.reduce((s, g) => s + g.ml, 0);
   let run = 0, reachedAt = null;
-  const rows = list.map((d) => {
-    const before = run; run += d.ml;
-    if (reachedAt == null && run >= goal) reachedAt = d.ts;
-    return { d, extra: before >= goal };
-  });
+  list.forEach((d) => { run += d.ml; if (reachedAt == null && run >= goal) reachedAt = d.ts; });
+  const show = otherMl && list.length ? dayFilter : 'all';
+  const rows = drinkRows(all, goal).filter(({ d }) => show === 'all' || (show === 'water') === isWater(d));
 
   view.innerHTML = shell('day', key, {
     label: date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
-    right: `${list.length} drink${list.length === 1 ? '' : 's'}`,
+    right: `${all.length} drink${all.length === 1 ? '' : 's'}`,
     prevKey: dayKey(addDays(date, -1)), nextKey: next <= todayKey() ? next : null
   });
 
@@ -234,7 +237,7 @@ function mountDay(view, key) {
   const exPct = Math.min(ex, bonus) / bonus * 100;
   $('calBody').innerHTML = `
     <section class="stage day-stage" aria-label="Water on this day">
-      <div class="timeline" role="img" aria-label="Drinks along a 24-hour line">${timelineHTML(list, { now: isToday, key })}</div>
+      <div class="timeline" role="img" aria-label="Drinks along a 24-hour line">${timelineHTML(all, { now: isToday, key })}</div>
       <div class="bottle-wrap big ${total >= goal ? 'full' : ''}">
         <div class="cap"></div><div class="neck"></div>
         <div class="body"><div class="fill day-fill" style="height:${pct.toFixed(1)}%">${WAVE('var(--water)')}<div class="shine"></div></div></div>
@@ -249,22 +252,33 @@ function mountDay(view, key) {
     </section>
     <section class="amount">
       <div class="row"><span class="big-num" id="dayTotal">${fmtL(total)}</span><span class="of">/ ${fmtMl(goal)}</span></div>
-      <span class="sub" id="daySub">${reachedAt != null ? `Goal reached at ${hhmm(reachedAt)}${ex ? ` · <span class="x">+${ex} ml extra</span>` : ''}`
-        : list.length ? `${goal - total} ml short of the goal` : 'Nothing logged this day'}</span>
+      <span class="sub" id="daySub">${reachedAt != null ? `Goal reached at ${hhmm(reachedAt)} · water only${ex ? ` · <span class="x">+${ex} ml extra</span>` : ''}`
+        : list.length ? `${goal - total} ml short of the goal` : all.length ? 'No water logged this day' : 'Nothing logged this day'}</span>
     </section>
+    ${otherMl ? `
+    <section class="split-card" id="splitCard" aria-label="Water and other drinks">
+      <div class="sc-top"><b>Water vs other drinks</b><span>${fmtL(total + otherMl)} L in total</span></div>
+      <div class="sc-bar"><span style="flex:${total};background:var(--water)"></span>${others.map((g) => `<span class="${isDarkColor(g.color) ? 'dark' : ''}" style="flex:${g.ml};background:${g.color}"></span>`).join('')}</div>
+      <div class="sc-nums"><span><b>${fmtL(total)} L water</b> · ${Math.round(total / (total + otherMl) * 100)}%</span><span>${fmtL(otherMl)} L other</span></div>
+      <div class="os-legend">${others.map((g) => `<span>${dot(g.color)}${g.count} ${esc(g.name.toLowerCase())} · ${fmtMl(g.ml)}</span>`).join('')}</div>
+    </section>` : ''}
+    ${show !== 'all' || (otherMl && list.length) ? `<div class="list-filter day-filter" id="dayFilter" role="group" aria-label="Show">${[['all', 'All'], ['water', 'Water'], ['other', 'Other']].map(([v, n]) => `<button data-filter="${v}" aria-pressed="${show === v}" class="${show === v ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
     <ul class="entries day-list" id="dayList">
-      ${rows.slice().reverse().map(({ d, extra }) => `
-        <li class="entry">
-          <div class="ico ${extra ? 'bonus' : ''}">${icons.cup(20, extra ? 'var(--bonus-text)' : 'var(--water-light)')}</div>
-          <div class="what"><b>${fmtMl(d.ml)}</b><span>${extra ? 'Extra · bonus bottle' : 'Main bottle'}</span></div>
+      ${rows.slice().reverse().map(({ d, isBonus }) => {
+        const what = isWater(d) ? fmtMl(d.ml) : `${esc(drinkLook(d).name)} · ${fmtMl(d.ml)}`;
+        return `
+        <li class="entry" data-type="${esc(d.type || 'water')}">
+          <div class="ico ${isBonus ? 'bonus' : ''} ${isWater(d) ? '' : 'other'}">${drinkIcon(d, 20, isBonus)}</div>
+          <div class="what"><b>${what}</b><span>${rowNote(d, isBonus)}</span></div>
           <time>${hhmm(d.ts)}</time>
-        </li>`).join('')}
+        </li>`; }).join('')}
     </ul>
     <div class="day-actions">
       <button class="btn primary" id="addDayDrink">${icons.plus} Add a drink</button>
-      <a class="btn" id="editDay" href="#/water/log${isToday ? '' : '/' + key}">${list.length ? `All ${list.length} drink${list.length === 1 ? '' : 's'} ›` : 'Edit ›'}</a>
+      <a class="btn" id="editDay" href="#/water/log${isToday ? '' : '/' + key}">${all.length ? `All ${all.length} drink${all.length === 1 ? '' : 's'} ›` : 'Edit ›'}</a>
     </div>`;
   $('addDayDrink').onclick = () => openAddDrinkSheet(key);
+  if ($('dayFilter')) $('dayFilter').onclick = (ev) => { const b = ev.target.closest('[data-filter]'); if (b) { dayFilter = b.dataset.filter; mountDay(view, key); } };
   return { update: () => mountDay(view, key), destroy() {} };
 }
 

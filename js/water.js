@@ -2,7 +2,11 @@
 // Water: the Today page (bottles, 24-hour line, cups) and
 // the Today's log page.
 // =========================================================
-import { state, addDrink, deleteDrink, undoAdd, restoreDrink, updateDrink, setSetting, drinksOn, goalFor } from './state.js';
+import {
+  state, addDrink, deleteDrink, undoAdd, restoreDrink, updateDrink, setSetting, drinksOn, goalFor,
+  allDrinksOn, otherSummary, isWater, drinkLook, isDarkColor, visibleTypes, typeById, addDrinkType,
+  updateDrinkType, OTHER_COLOR, DRINK_COLORS
+} from './state.js';
 import {
   $, esc, icons, pad, hhmm, minutesOf, dayKey, fmtMl, fmtL, longDate,
   openSheet, closeSheet, showToast, showBanner, goBack
@@ -17,10 +21,31 @@ const COMMIT_MS = 450;        // when the drink is saved during the pour
 
 let busy = false;             // true while a pour is playing
 let lastAddedId = null;       // the newest branch grows in once
+let selType = 'water';        // Update 9: which drink the cup buttons add
+let logFilter = 'all';        // log page: all | water | other
 
 const cupIconSize = (ml) => ml <= 200 ? 18 : ml <= 350 ? 22 : ml <= 600 ? 26 : 30;
 const WAVE = (fill, top, h, cls = '') =>
   `<svg class="wave ${cls}" aria-hidden="true" viewBox="0 0 320 20" preserveAspectRatio="none" style="top:${top}px;height:${h}px"><path d="M0 10 Q20 2 40 10 T80 10 T120 10 T160 10 T200 10 T240 10 T280 10 T320 10 V20 H0Z" style="fill:${fill}"/></svg>`;
+
+// ---------- Update 9: drink looks ----------
+// a little round mark in the drink's colour (dark colours get a light rim)
+export const dot = (color, cls = 'dot') => `<i class="${cls}${isDarkColor(color) ? ' dark' : ''}" style="background:${color}"></i>`;
+// the icon colour for a drink: dark drinks use a lighter shade so the line shows
+const inkOf = (color) => (isDarkColor(color) ? 'var(--dark-ink)' : color);
+export const drinkIcon = (d, size = 20, bonus = false) =>
+  isWater(d) ? icons.cup(size, bonus ? 'var(--bonus-text)' : 'var(--water-light)') : icons.cup(size, inkOf(drinkLook(d).color));
+const sizesOf = (type) => (type === 'water' ? state.settings.cups.map((ml) => ({ ml, label: '' })) : (typeById(type)?.sizes || []));
+const typeName = (type) => (type === 'water' ? 'water' : (typeById(type)?.name || 'Other').toLowerCase());
+// chip row: Water · Tea · Coffee · Cola · (your own) · + Other
+export function typeChips(sel, { withOther = true, extra = null } = {}) {
+  const types = [{ id: 'water', name: 'Water', color: 'var(--water)' }, ...visibleTypes()];
+  if (extra && !types.some((t) => t.id === extra.id)) types.push(extra);
+  return types.map((t) => {
+    const on = t.id === sel;
+    return `<button class="kchip${on ? ' on' : ''}${isDarkColor(t.color) ? ' dark' : ''}" data-type="${esc(t.id)}" aria-pressed="${on}" style="--k:${t.color}">${dot(t.color)}${esc(t.name)}</button>`;
+  }).join('') + (withOther ? `<button class="kchip add" id="otherChip" aria-label="Add another drink">+ Other</button>` : '');
+}
 
 // =========================================================
 // Today page
@@ -66,18 +91,30 @@ export function mountToday(view) {
     </section>
 
     <section class="cups">
+      <div class="kind-chips" id="kindChips" role="group" aria-label="What are you drinking?"></div>
       <div class="cup-grid" id="cupGrid"></div>
       <button class="custom-btn" id="customBtn">${icons.plus} Custom amount</button>
     </section>
 
-    <a class="log-link" href="#/water/log" id="logLink"><b>Today's log</b><span id="logSummary"></span></a>`;
+    <a class="log-link" href="#/water/log" id="logLink">
+      <div class="ll-top"><b>Today's log</b><span id="logSummary"></span></div>
+      <div class="other-strip hidden" id="otherStrip" aria-label="Other drinks today, not in the bottle">
+        <div class="os-legend"><span id="otherLegend"></span><b id="otherTotal"></b></div>
+      </div>
+    </a>`;
 
   $('settingsBtn').onclick = openSettings;
   $('backupBtn').onclick = openBackup;
-  $('customBtn').onclick = openCustom;
+  $('customBtn').onclick = () => (selType === 'water' ? openCustom() : openTypeCustom(selType));
   $('cupGrid').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-ml]');
-    if (b) requestAdd(Number(b.dataset.ml));
+    if (!b) return;
+    if (selType === 'water') requestAdd(Number(b.dataset.ml)); else addTypeNow(selType, Number(b.dataset.ml));
+  });
+  $('kindChips').addEventListener('click', (ev) => {
+    if (ev.target.closest('#otherChip')) { openOtherSheet(); return; }
+    const b = ev.target.closest('[data-type]');
+    if (b) { selType = b.dataset.type; update(); }
   });
 
   const timer = setInterval(() => { if (!busy) drawTimeline(); }, 30000);
@@ -112,15 +149,133 @@ function update() {
   const pct = Math.round(total / goal * 100);
   $('remaining').textContent = reached ? `Goal reached · ${pct}%` : `${goal - total} ml to go · ${pct}%`;
 
-  $('cupGrid').innerHTML = cups.map((ml) =>
-    `<button class="cup" data-ml="${ml}" aria-label="Add ${fmtMl(ml)}" ${busy ? 'disabled' : ''}>${icons.cup(cupIconSize(ml))}<span>${fmtMl(ml)}</span></button>`).join('');
+  if (selType !== 'water' && !visibleTypes().some((t) => t.id === selType)) selType = 'water';
+  $('kindChips').innerHTML = typeChips(selType);
+  if (selType === 'water') {
+    $('cupGrid').innerHTML = cups.map((ml) =>
+      `<button class="cup" data-ml="${ml}" aria-label="Add ${fmtMl(ml)}" ${busy ? 'disabled' : ''}>${icons.cup(cupIconSize(ml))}<span>${fmtMl(ml)}</span></button>`).join('');
+  } else {
+    const t = typeById(selType);
+    $('cupGrid').innerHTML = t.sizes.map((z) =>
+      `<button class="cup typed" data-ml="${z.ml}" aria-label="Add ${esc(t.name)} ${z.label ? esc(z.label) + ' ' : ''}${fmtMl(z.ml)}" ${busy ? 'disabled' : ''}>${icons.cup(cupIconSize(z.ml), inkOf(t.color))}<span>${z.label ? esc(z.label) : fmtMl(z.ml)}</span>${z.label ? `<small>${fmtMl(z.ml)}</small>` : ''}</button>`).join('')
+      || `<p class="cup-empty">No sizes yet — use Custom amount, or add sizes in Settings.</p>`;
+  }
   $('customBtn').disabled = busy;
 
-  $('logSummary').textContent = list.length
-    ? `${list.length} drink${list.length > 1 ? 's' : ''} · last at ${hhmm(list[list.length - 1].ts)} ›`
+  const all = allDrinksOn();
+  $('logSummary').textContent = all.length
+    ? `${all.length} drink${all.length > 1 ? 's' : ''} · last at ${hhmm(all[all.length - 1].ts)} ›`
     : 'No drinks yet ›';
+  drawOtherStrip(otherSummary(dayKey(Date.now())));
 
-  drawTimeline(list);
+  drawTimeline(all);
+}
+
+// "Other drinks today · not in the bottle": a coloured bar and counts
+function drawOtherStrip(groups) {
+  $('otherStrip').classList.toggle('hidden', !groups.length);
+  document.querySelector('.stage')?.classList.toggle('squeeze', groups.length > 0);   // make room for the strip
+  if (!groups.length) return;
+  const total = groups.reduce((s, g) => s + g.ml, 0);
+  $('otherLegend').innerHTML = groups.map((g) => `<span>${dot(g.color)}${g.count} ${esc(g.name.toLowerCase())}</span>`).join('');
+  $('otherTotal').textContent = `+${fmtL(total)} L other`;
+}
+
+// Tea, coffee, … go straight in (no pour, no bottle change), with Undo
+async function addTypeNow(type, ml) {
+  const d = await addDrink(ml, Date.now(), type);
+  lastAddedId = d.id;
+  update();
+  showToast(`Added ${typeName(type)} · ${fmtMl(ml)}`, { undo: () => undoAdd(d.id) });
+}
+
+function openTypeCustom(type) {
+  const t = typeById(type);
+  if (!t) return;
+  openSheet(`
+    <div class="sheet-head"><h2>${esc(t.name)} · custom amount</h2><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
+    <div class="stepper">
+      <button id="minus" aria-label="Decrease by 10 ml">−10</button>
+      <div class="mid"><label for="amt">Amount</label><div class="val"><input id="amt" type="number" inputmode="numeric" min="10" max="3000" step="10" value="${t.sizes[0]?.ml || 200}"><span class="unit">ml</span></div></div>
+      <button id="plus" aria-label="Increase by 10 ml">+10</button>
+    </div>
+    <label class="check"><input type="checkbox" id="saveSize"><span><b>Save as a ${esc(t.name.toLowerCase())} size</b><small>Shows as a button next time</small></span></label>
+    <p class="hint">Not counted toward your water goal.</p>
+    <button class="btn primary" id="addCustom">Add</button>`, {
+    label: t.name + ' custom amount',
+    onMount: () => {
+      const amt = $('amt');
+      const val = () => Math.max(10, Math.min(3000, Math.round(Number(amt.value) || 0)));
+      const sync = () => { $('addCustom').textContent = `Add ${t.name.toLowerCase()} · ${fmtMl(val())}`; };
+      $('minus').onclick = () => { amt.value = Math.max(10, val() - 10); sync(); };
+      $('plus').onclick = () => { amt.value = Math.min(3000, val() + 10); sync(); };
+      amt.oninput = sync;
+      $('addCustom').onclick = async () => {
+        const v = val();
+        if ($('saveSize').checked && !t.sizes.some((z) => z.ml === v)) await updateDrinkType(t.id, { sizes: [...t.sizes, { ml: v, label: '' }] });
+        closeSheet();
+        addTypeNow(t.id, v);
+      };
+      sync();
+    }
+  });
+}
+
+// "+ Other": a drink that isn't in the list yet (ayran, juice, …)
+const SUGGEST = ['Ayran', 'Juice', 'Milk', 'Soda', 'Lemonade', 'Energy drink'];
+export function openOtherSheet() {
+  const taken = new Set(visibleTypes().map((t) => t.name.toLowerCase()));
+  const sugg = SUGGEST.filter((n) => !taken.has(n.toLowerCase()));
+  let name = '', color = OTHER_COLOR, ml = 250;
+  openSheet(`
+    <div class="sheet-head"><div><h2>Another drink</h2><span class="sheet-sub">Not counted toward your water goal</span></div><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
+    <div class="group"><span>What is it?</span>
+      <div class="pills" id="otherSugg">${sugg.map((n) => `<button class="pill" data-name="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join('')}</div>
+      <input class="text-in" id="otherName" type="text" maxlength="30" placeholder="or type a name…" aria-label="Drink name" autocomplete="off">
+    </div>
+    <div class="group"><span>Colour</span>
+      <div class="swatches big" id="otherColors">${DRINK_COLORS.map((c) => `<button type="button" class="swatch-dot${isDarkColor(c) ? ' dark' : ''}" data-color="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="false"></button>`).join('')}</div>
+    </div>
+    <div class="group"><span>How much?</span>
+      <div class="amt-grid" id="otherAmts">${[200, 250, 330].map((v) => `<button data-ml="${v}" aria-pressed="false">${v} ml</button>`).join('')}
+        <input id="otherMl" type="number" inputmode="numeric" min="10" max="3000" step="10" placeholder="ml…" aria-label="Other amount in ml"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="keepType" checked><span><b id="keepLabel">Keep as a button</b><small>Shows next to your other drinks. Change it in Settings.</small></span></label>
+    <button class="btn primary" id="addOther" disabled>Pick or type a name</button>`, {
+    label: 'Add another drink',
+    onMount: (sheet) => {
+      const sync = () => {
+        sheet.querySelectorAll('[data-name]').forEach((b) => { const on = b.dataset.name === name; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        sheet.querySelectorAll('[data-color]').forEach((b) => { const on = b.dataset.color === color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        sheet.querySelectorAll('#otherAmts [data-ml]').forEach((b) => { const on = Number(b.dataset.ml) === ml && !$('otherMl').value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        $('keepLabel').textContent = name ? `Keep ${name} as a button` : 'Keep as a button';
+        $('addOther').disabled = !name;
+        $('addOther').textContent = name ? `Add ${name.toLowerCase()} · ${fmtMl(ml)}` : 'Pick or type a name';
+      };
+      sheet.querySelectorAll('[data-name]').forEach((b) => { b.onclick = () => { name = b.dataset.name; $('otherName').value = ''; sync(); }; });
+      $('otherName').oninput = () => { name = $('otherName').value.trim().slice(0, 30); sync(); };
+      sheet.querySelectorAll('[data-color]').forEach((b) => { b.onclick = () => { color = b.dataset.color; sync(); }; });
+      sheet.querySelectorAll('#otherAmts [data-ml]').forEach((b) => { b.onclick = () => { ml = Number(b.dataset.ml); $('otherMl').value = ''; sync(); }; });
+      $('otherMl').oninput = () => { const v = Math.round(Number($('otherMl').value) || 0); if (v >= 10 && v <= 3000) ml = v; sync(); };
+      $('addOther').onclick = async () => {
+        if (!name) return;
+        const existing = visibleTypes().find((t) => t.name.toLowerCase() === name.toLowerCase());
+        closeSheet();
+        if (existing) { selType = existing.id; addTypeNow(existing.id, ml); return; }
+        if ($('keepType').checked) {
+          const t = await addDrinkType({ name, color, sizes: [{ ml, label: '' }] });
+          selType = t.id;
+          addTypeNow(t.id, ml);
+        } else {
+          const d = await addDrink(ml, Date.now(), 'other', { name, color });
+          lastAddedId = d.id;
+          update();
+          showToast(`Added ${name.toLowerCase()} · ${fmtMl(ml)}`, { undo: () => undoAdd(d.id) });
+        }
+      };
+      sync();
+    }
+  });
 }
 
 // ---------- 24-hour line ----------
@@ -129,10 +284,11 @@ export function timelineHTML(list, { now = true, growId = null, key } = {}) {
   const goal = goalFor(key || (list[0] ? dayKey(list[0].ts) : undefined)).goal;
   let run = 0;
   const branches = list.map((d) => {
-    const before = run; run += d.ml;
-    const color = before >= goal ? 'var(--bonus)' : 'var(--water)';
+    let color, dark = false;
+    if (isWater(d)) { const before = run; run += d.ml; color = before >= goal ? 'var(--bonus)' : 'var(--water)'; }
+    else { color = drinkLook(d).color; dark = isDarkColor(color); }
     const w = Math.max(8, Math.round(Math.min(d.ml, 1500) / 1000 * 36));
-    return `<div class="branch" data-branch="${d.id}" style="top:${pctOfDay(d.ts)}"><div class="twig ${d.id === growId ? 'grow' : ''}" style="width:${w}px;background:${color}"><div class="leaf"></div></div></div>`;
+    return `<div class="branch${isWater(d) ? '' : ' other'}" data-branch="${d.id}" data-type="${esc(d.type || 'water')}" style="top:${pctOfDay(d.ts)}"><div class="twig ${d.id === growId ? 'grow' : ''}${dark ? ' dark' : ''}" style="width:${w}px;background:${color}"><div class="leaf"></div></div></div>`;
   }).join('');
   const hours = [0, 6, 12, 18, 24].map((h) =>
     `<div class="hour" style="top:${(h / 24 * 100).toFixed(2)}%"><span>${pad(h)}</span><span></span></div>`).join('');
@@ -143,7 +299,7 @@ export function timelineHTML(list, { now = true, growId = null, key } = {}) {
     (now ? `<div class="now-dot" style="top:${nowTop}"></div><span class="now-label" style="top:${nowTop}">now</span>` : '');
 }
 
-function drawTimeline(list = drinksOn()) {
+function drawTimeline(list = allDrinksOn()) {
   const el = $('timeline');
   if (!el) return;
   el.innerHTML = timelineHTML(list, { growId: lastAddedId });
@@ -344,22 +500,25 @@ export function mountLog(view, params = []) {
     </header>
     <div class="card">
       <div class="top"><div><b id="logTotal"></b><small id="logGoal"></small></div><span id="logCount"></span></div>
+      <div class="os-legend log-other hidden" id="logOther"></div>
       <div>
         <div class="bars" id="bars" role="img" aria-label="Water by hour"></div>
         <div class="bars-x"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
       </div>
     </div>
     <button class="custom-btn add-past" id="addPast">${icons.plus} Add a drink${isToday ? '' : ' to this day'}</button>
+    <div class="list-filter" id="logFilter" role="group" aria-label="Show"></div>
     <ul class="entries" id="entries"></ul>
     <p class="foot-note">Tap a drink to change it. ${isToday ? 'The day resets at midnight. ' : 'Changes here only affect this day. '}Deleted drinks stay in Settings → Trash for 30 days.</p>`;
 
   $('logBack').onclick = (e) => { e.preventDefault(); goBack(isToday ? '/water' : '/calendar/day/' + key); };
   $('addPast').onclick = () => openAddDrinkSheet(key);
+  $('logFilter').onclick = (ev) => { const b = ev.target.closest('[data-filter]'); if (b) { logFilter = b.dataset.filter; updateLog(key); } };
   $('entries').addEventListener('click', async (ev) => {
     const del = ev.target.closest('[data-del]');
     if (del) {
       const d = await deleteDrink(del.dataset.del);
-      if (d) showToast(`Deleted ${fmtMl(d.ml)} · ${hhmm(d.ts)}`, { undo: () => restoreDrink(d.id) });
+      if (d) showToast(`Deleted ${isWater(d) ? '' : drinkLook(d).name.toLowerCase() + ' '}${fmtMl(d.ml)} · ${hhmm(d.ts)}`, { undo: () => restoreDrink(d.id) });
       return;
     }
     const row = ev.target.closest('[data-entry]');
@@ -373,12 +532,20 @@ export function mountLog(view, params = []) {
 function updateLog(key) {
   if (!$('entries')) return;
   const { goal } = goalFor(key);
-  const list = drinksOn(key);
+  const list = drinksOn(key);                 // water: fills the bottle
+  const all = allDrinksOn(key);              // everything you drank
   const total = list.reduce((s, d) => s + d.ml, 0);
+  const other = all.length - list.length ? all.filter((d) => !isWater(d)).reduce((s, d) => s + d.ml, 0) : 0;
   $('logDate').textContent = longDate(keyDate(key));
   $('logTotal').textContent = fmtL(total) + ' L';
-  $('logGoal').textContent = 'of ' + fmtMl(goal);
-  $('logCount').textContent = `${list.length} drink${list.length === 1 ? '' : 's'}`;
+  $('logGoal').textContent = 'of ' + fmtMl(goal) + (other ? ' water' : '');
+  const groups = other ? otherSummary(key) : [];
+  $('logOther').classList.toggle('hidden', !other);
+  $('logOther').innerHTML = other ? `<span>${groups.map((g) => `<span>${dot(g.color)}${g.count} ${esc(g.name.toLowerCase())}</span>`).join('')}</span><b>+${fmtL(other)} L other</b>` : '';
+  $('logCount').textContent = `${all.length} drink${all.length === 1 ? '' : 's'}`;
+  $('logFilter').innerHTML = all.length > list.length && list.length
+    ? [['all', 'All'], ['water', 'Water'], ['other', 'Other']].map(([v, n]) => `<button data-filter="${v}" aria-pressed="${logFilter === v}" class="${logFilter === v ? 'on' : ''}">${n}</button>`).join('') : '';
+  const show = $('logFilter').innerHTML ? logFilter : 'all';
 
   const perHour = new Array(24).fill(0);
   list.forEach((d) => { perHour[new Date(d.ts).getHours()] += d.ml; });
@@ -386,27 +553,43 @@ function updateLog(key) {
   $('bars').innerHTML = perHour.map((ml) =>
     `<div class="${ml ? 'on' : ''}" style="height:${ml ? Math.max(6, ml / max * 82) : 4}px"></div>`).join('');
 
-  let run = 0;
-  const rows = list.map((d) => { const before = run; run += d.ml; return { d, isBonus: before >= goal }; }).reverse();
-  $('entries').innerHTML = rows.length ? rows.map(({ d, isBonus }) => `
-    <li class="entry tappable" data-entry="${d.id}">
-      <div class="ico ${isBonus ? 'bonus' : ''}">${icons.cup(20, isBonus ? 'var(--bonus-text)' : 'var(--water-light)')}</div>
-      <button class="what" data-edit="${d.id}" aria-label="Change ${fmtMl(d.ml)} at ${hhmm(d.ts)}"><b>${fmtMl(d.ml)}</b><span>${isBonus ? 'Extra · bonus bottle' : 'Main bottle'}</span></button>
+  const rows = drinkRows(all, goal).filter(({ d }) => show === 'all' || (show === 'water') === isWater(d)).reverse();
+  $('entries').innerHTML = rows.length ? rows.map(({ d, isBonus }) => {
+    const L = drinkLook(d), what = isWater(d) ? fmtMl(d.ml) : `${esc(L.name)} · ${fmtMl(d.ml)}`;
+    return `
+    <li class="entry tappable" data-entry="${d.id}" data-type="${esc(d.type || 'water')}">
+      <div class="ico ${isBonus ? 'bonus' : ''} ${isWater(d) ? '' : 'other'}">${drinkIcon(d, 20, isBonus)}</div>
+      <button class="what" data-edit="${d.id}" aria-label="Change ${what} at ${hhmm(d.ts)}"><b>${what}</b><span>${rowNote(d, isBonus)}</span></button>
       <time>${hhmm(d.ts)}</time>
-      <button data-del="${d.id}" aria-label="Delete ${fmtMl(d.ml)} at ${hhmm(d.ts)}">${icons.trash}</button>
-    </li>`).join('') : `<li class="empty">Nothing logged on this day.</li>`;
+      <button data-del="${d.id}" aria-label="Delete ${what} at ${hhmm(d.ts)}">${icons.trash}</button>
+    </li>`; }).join('') : `<li class="empty">Nothing logged on this day.</li>`;
 }
 
-// Add a drink to a day, or change one (amount and time)
+// Every drink of a day, in time order, with "past the goal" worked out from water only
+export function drinkRows(all, goal) {
+  let run = 0;
+  return all.map((d) => {
+    if (!isWater(d)) return { d, isBonus: false };
+    const before = run; run += d.ml; return { d, isBonus: before >= goal };
+  });
+}
+export const rowNote = (d, isBonus) => (isWater(d) ? (isBonus ? 'Extra · bonus bottle' : 'Main bottle') : 'Not counted toward the goal');
+
+// Add a drink to a day, or change one (what, amount and time)
 function openDrinkSheet(key, drink = null) {
   const today = dayKey(Date.now());
   const now = new Date();
   const defTime = key === today ? `${pad(now.getHours())}:${pad(now.getMinutes())}` : '12:00';
   const start = drink ? drink.ml : 250;
   const time = drink ? hhmm(drink.ts) : defTime;
-  const chips = state.settings.cups.map((ml) => `<button class="pill" data-pick="${ml}">${fmtMl(ml)}</button>`).join('');
+  let type = drink ? (drink.type || 'water') : 'water';
+  // a one-time "other" drink, or a removed type, still shows as a choice for this drink
+  const extra = drink && !isWater(drink) && !visibleTypes().some((t) => t.id === drink.type)
+    ? { ...drinkLook(drink), id: drink.type } : null;
+  const chips = () => sizesOf(type).map((z) => `<button class="pill" data-pick="${z.ml}">${z.label ? esc(z.label) + ' · ' : ''}${fmtMl(z.ml)}</button>`).join('');
   openSheet(`
     <div class="sheet-head"><h2>${drink ? 'Change drink' : 'Add a drink'}</h2><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
+    <div class="kind-chips wrap" id="editTypes" role="group" aria-label="What was it?">${typeChips(type, { withOther: false, extra })}</div>
     <div class="stepper">
       <button id="minus" aria-label="Decrease by 50 ml">−50</button>
       <div class="mid">
@@ -415,7 +598,7 @@ function openDrinkSheet(key, drink = null) {
       </div>
       <button id="plus" aria-label="Increase by 50 ml">+50</button>
     </div>
-    <div class="group"><span>Cups</span><div class="pills">${chips}</div></div>
+    <div class="group"><span>Sizes</span><div class="pills" id="editSizes">${chips()}</div></div>
     <div class="field"><label for="timeIn">Time</label><input id="timeIn" type="time" value="${time}" required></div>
     <button class="btn primary" id="saveDrink">${drink ? 'Save' : 'Add'}</button>
     ${drink ? '<button class="btn danger" id="delDrink">Delete this drink</button>' : ''}`, {
@@ -425,7 +608,13 @@ function openDrinkSheet(key, drink = null) {
       const val = () => Math.max(10, Math.min(5000, Math.round(Number(amt.value) || 0)));
       $('minus').onclick = () => { amt.value = Math.max(10, val() - 50); };
       $('plus').onclick = () => { amt.value = Math.min(5000, val() + 50); };
-      sheet.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { amt.value = b.dataset.pick; }; });
+      $('editSizes').onclick = (ev) => { const b = ev.target.closest('[data-pick]'); if (b) amt.value = b.dataset.pick; };
+      $('editTypes').onclick = (ev) => {
+        const b = ev.target.closest('[data-type]'); if (!b) return;
+        type = b.dataset.type;
+        $('editTypes').innerHTML = typeChips(type, { withOther: false, extra });
+        $('editSizes').innerHTML = chips();
+      };
       $('saveDrink').onclick = async () => {
         const t = $('timeIn').value || defTime;
         const ts = tsFor(key, t);
@@ -433,10 +622,12 @@ function openDrinkSheet(key, drink = null) {
         const ml = val();
         closeSheet();
         if (drink) {
-          const before = await updateDrink(drink.id, { ml, ts });
-          showToast(`Saved ${fmtMl(ml)} at ${t}`, { undo: () => updateDrink(drink.id, { ml: before.ml, ts: before.ts }) });
+          const changes = { ml, ts, type };
+          if (type === 'other') Object.assign(changes, { name: drink.name, color: drink.color });
+          const before = await updateDrink(drink.id, changes);
+          showToast(`Saved ${type === 'water' ? '' : drinkLook({ ...drink, ...changes }).name.toLowerCase() + ' '}${fmtMl(ml)} at ${t}`, { undo: () => updateDrink(drink.id, { ml: before.ml, ts: before.ts, type: before.type || 'water', name: before.name, color: before.color }) });
         } else {
-          const d = await addDrink(ml, ts);
+          const d = await addDrink(ml, ts, type);
           showToast(`Added ${fmtMl(ml)} at ${t}`, { undo: () => undoAdd(d.id) });
         }
       };
@@ -464,15 +655,18 @@ export function openAddDrinkSheet(key) {
   const nowStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const minsOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const notYet = (t) => isToday && minsOf(t) > now.getHours() * 60 + now.getMinutes();
+  let type = 'water';
   const cups = state.settings.cups;
   let ml = cups.includes(500) ? 500 : cups[Math.min(2, cups.length - 1)];
+  const cupsHTML = () => sizesOf(type).map((z) => `<button class="cup${z.label ? ' typed' : ''}" data-add-ml="${z.ml}" aria-pressed="false" aria-label="${z.label ? esc(z.label) + ' ' : ''}${fmtMl(z.ml)}">${type === 'water' ? icons.cup(cupIconSize(z.ml)) : icons.cup(cupIconSize(z.ml), inkOf(typeById(type).color))}<span>${z.label ? esc(z.label) : fmtMl(z.ml)}</span>${z.label ? `<small>${fmtMl(z.ml)}</small>` : ''}</button>`).join('');
   let time = isToday ? nowStr : '15:00';
   const dayName = keyDate(key).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
   openSheet(`
     <div class="sheet-head"><div><h2>Add a drink</h2><span class="sheet-sub" id="addDayName">${isToday ? 'Today · ' : ''}${esc(dayName)}</span></div><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
+    <div class="group"><span>What</span><div class="kind-chips wrap" id="addTypes" role="group" aria-label="What did you drink?">${typeChips(type, { withOther: false })}</div></div>
     <div class="group"><span>How much</span>
-      <div class="cup-grid sheet-cups" id="addCups">${cups.map((c) => `<button class="cup" data-add-ml="${c}" aria-pressed="false">${icons.cup(cupIconSize(c))}<span>${fmtMl(c)}</span></button>`).join('')}</div>
+      <div class="cup-grid sheet-cups" id="addCups">${cupsHTML()}</div>
       <button class="custom-btn" id="otherAmt" aria-expanded="false">Other amount…</button>
       <div class="stepper hidden" id="otherBox">
         <button id="minus" aria-label="Decrease by 50 ml">−50</button>
@@ -502,12 +696,24 @@ export function openAddDrinkSheet(key) {
         const { goal } = goalFor(key);
         const before = drinksOn(key).reduce((s, d) => s + d.ml, 0);
         const after = before + ml;
-        $('dayPreview').innerHTML = `<span>${isToday ? 'Today' : 'That day'} after this</span><b>${fmtL(after)} L${after > goal ? ` · <span class="x">+${fmtL(after - goal)} L extra</span>` : ` · ${Math.round(after / goal * 100)}%`}</b>`;
-        $('addIt').textContent = `Add ${fmtMl(ml)} at ${time}`;
+        $('dayPreview').innerHTML = type === 'water'
+          ? `<span>${isToday ? 'Today' : 'That day'} after this</span><b>${fmtL(after)} L${after > goal ? ` · <span class="x">+${fmtL(after - goal)} L extra</span>` : ` · ${Math.round(after / goal * 100)}%`}</b>`
+          : `<span>Not counted toward the goal</span><b>Water stays ${fmtL(before)} L</b>`;
+        $('addIt').textContent = `Add ${type === 'water' ? '' : typeName(type) + ' '}${fmtMl(ml)} at ${time}`;
       };
-      sheet.querySelectorAll('[data-add-ml]').forEach((b) => {
-        b.onclick = () => { ml = Number(b.dataset.addMl); $('otherBox').classList.add('hidden'); $('otherAmt').setAttribute('aria-expanded', false); sync(); };
-      });
+      $('addCups').onclick = (ev) => {
+        const b = ev.target.closest('[data-add-ml]'); if (!b) return;
+        ml = Number(b.dataset.addMl); $('otherBox').classList.add('hidden'); $('otherAmt').setAttribute('aria-expanded', false); sync();
+      };
+      $('addTypes').onclick = (ev) => {
+        const b = ev.target.closest('[data-type]'); if (!b) return;
+        type = b.dataset.type;
+        $('addTypes').innerHTML = typeChips(type, { withOther: false });
+        $('addCups').innerHTML = cupsHTML();
+        const first = sizesOf(type)[0];
+        if (!otherOpen()) ml = type === 'water' ? (cups.includes(500) ? 500 : cups[Math.min(2, cups.length - 1)]) : (first ? first.ml : ml);
+        sync();
+      };
       const val = () => Math.max(10, Math.min(5000, Math.round(Number(amt.value) || 0)));
       $('otherAmt').onclick = () => {
         const open = $('otherBox').classList.toggle('hidden') === false;
@@ -524,8 +730,8 @@ export function openAddDrinkSheet(key) {
         const ts = tsFor(key, time);
         if (ts > Date.now()) { showToast("That time hasn't happened yet"); return; }
         closeSheet();
-        const d = await addDrink(ml, ts);
-        showToast(`Added ${fmtMl(ml)} at ${time}${isToday ? '' : ' · ' + keyDate(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, { undo: () => undoAdd(d.id) });
+        const d = await addDrink(ml, ts, type);
+        showToast(`Added ${type === 'water' ? '' : typeName(type) + ' '}${fmtMl(ml)} at ${time}${isToday ? '' : ' · ' + keyDate(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, { undo: () => undoAdd(d.id) });
       };
       sync();
     }

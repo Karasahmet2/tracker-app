@@ -26,7 +26,8 @@
   --body:Inter, system-ui, sans-serif;
   /* Height of the 24-hour line and the big bottle: as tall as the screen allows
      (Update 4), so the Today page fits without scrolling. --rest is everything else. */
-  --rest:530px;
+  --rest:576px;      /* Update 9: +46 for the drink chips */
+  --dark-ink:#B9A6A2; /* icon colour for very dark drinks (cola) on dark themes */
   --navH:76px;       /* height of the bottom tabs */
   --runRest:545px;   /* everything on the Running page except the track */
   --H:clamp(170px, calc(100vh - var(--rest)), 306px);
@@ -37,6 +38,7 @@
 
 /* ---------- Themes (Update 3) ---------- */
 [data-theme="daylight"]{
+  --dark-ink:#2A1714;
   --note:#C99A0E; --note-ink:#1F1800;
   --n-plain:#56677F; --n-plain-bg:#FFFFFF; --n-yellow:#C99A0E; --n-yellow-bg:#FFF4CC; --n-green:#23985A; --n-green-bg:#DDF5E6;
   --n-blue:#1E78C2; --n-blue-bg:#DCEEFC; --n-pink:#C93C83; --n-pink-bg:#FCE1EF; --n-purple:#6E4FCF; --n-purple-bg:#EAE3FD; --mark:rgba(201,154,14,.3);
@@ -166,7 +168,8 @@ button:disabled{cursor:default}
 .cup:disabled{opacity:.5}
 .cup span{font-size:15px;font-weight:700}
 .custom-btn{height:52px;border-radius:16px;border:1.5px dashed var(--line-3);background:none;color:var(--text-2);display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:600}
-.log-link{margin:14px 20px 18px;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:16px;background:var(--surface);text-decoration:none;color:var(--text)}
+.log-link{margin:14px 20px 18px;display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;background:var(--surface);text-decoration:none;color:var(--text)}
+.log-link .ll-top{display:flex;justify-content:space-between;align-items:center}
 .log-link b{font-size:14px}
 .log-link span{font-size:13px;color:var(--muted)}
 
@@ -584,16 +587,78 @@ button:disabled{cursor:default}
 .bc-save{background:var(--water);border:none;color:var(--ink);font-weight:700}
 .backup-card.due .bc-save{background:var(--amber);color:#2A1A00}
 
+/* ---------- Update 9: other drinks ---------- */
+/* when "Other drinks" shows under the log link, the bottle gives up 24px so nothing scrolls */
+.stage.squeeze{--H:clamp(146px, calc(100vh - var(--rest) - 24px), 306px);--H:clamp(146px, calc(100dvh - var(--rest) - 24px), 306px);--bodyH:calc(var(--H) - 38px)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.dot.dark,.twig.dark,.twig.dark .leaf,.os-bar .dark,.sc-bar .dark,.dt-ico.dark,.swatch-dot.dark,.kchip.on.dark{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
+.kind-chips{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;margin:0 -20px;padding:0 20px}
+.kind-chips::-webkit-scrollbar{display:none}
+.kind-chips.wrap{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+.kchip{height:36px;padding:0 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;flex-shrink:0;white-space:nowrap}
+.kchip.on{background:var(--k);border-color:transparent;color:var(--ink);font-weight:700}
+.kchip.on.dark{color:#F3ECEA}
+.kchip.on .dot{box-shadow:0 0 0 1.5px rgba(0,0,0,.35)}
+.kchip.add{border-style:dashed;border-color:var(--line-3);color:var(--text-2);background:none}
+.cup.typed{gap:4px}
+.cup small{font-size:10px;color:var(--muted);margin-top:-2px}
+.cup-empty{grid-column:1 / -1;margin:0;padding:12px;font-size:13px;color:var(--muted);text-align:center}
+.other-strip{display:flex;flex-direction:column;gap:6px}
+.os-bar,.sc-bar{height:7px;border-radius:4px;overflow:hidden;display:flex;gap:2px}
+.os-bar span,.sc-bar span{min-width:3px}
+.os-legend{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--text-2)}
+.os-legend > span{display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--text-2)}
+.os-legend span span,.split-card .os-legend > span{display:inline-flex;align-items:center;gap:5px}
+.log-other{margin-top:-4px}
+.log-other b{font-size:12px;color:var(--muted);white-space:nowrap}
+.log-link .os-legend b{font-size:12px;color:var(--muted);white-space:nowrap}
+.split-card .os-legend{justify-content:flex-start;flex-wrap:wrap;gap:6px 12px}
+.entry .ico.other{background:var(--surface-2)}
+.list-filter{display:flex;gap:4px;padding:14px 20px 0;justify-content:flex-end}
+.list-filter:empty{display:none}
+.list-filter button{height:32px;padding:0 12px;border-radius:999px;border:none;background:var(--surface);color:var(--text-2);font-size:12px;font-weight:600}
+.list-filter button.on{background:var(--text);color:var(--bg);font-weight:700}
+.list-filter + .entries{margin-top:10px}
+.split-card{margin:16px 20px 0;padding:14px 16px;border-radius:18px;background:var(--surface);display:flex;flex-direction:column;gap:9px}
+.split-card .sc-bar{height:12px;border-radius:6px}
+.sc-top,.sc-nums{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
+.sc-top b{font-size:14px}
+.sc-top span,.sc-nums span:last-child{color:var(--muted);font-size:12px}
+.sc-nums b{color:var(--water-light)}
+.text-in{width:100%;box-sizing:border-box;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line-2);background:var(--deep);color:var(--text);font-size:15px}
+.field .text-in{width:150px;height:38px;text-align:left;background:var(--surface-2)}
+.field .text-in[type="number"]{width:90px;text-align:right}
+.amt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.amt-grid button,.amt-grid input{height:44px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line-2);color:var(--text);font-size:14px;font-weight:700;min-width:0;box-sizing:border-box}
+.amt-grid input{text-align:center;padding:0 6px}
+.amt-grid button.on,.pills .pill.on{background:var(--water);border-color:transparent;color:var(--ink)}
+.swatch-dot[data-color].on,.swatch-dot[data-tcolor].on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text-2)}
+.swatch-dot.sm{width:22px;height:22px}
+.dtypes{display:flex;flex-direction:column;gap:8px}
+.dtype{padding:12px 14px;border-radius:14px;background:var(--deep);display:flex;flex-direction:column;gap:10px}
+.dt-top{display:flex;align-items:center;gap:10px}
+.dt-ico{width:26px;height:26px;border-radius:9px;flex-shrink:0}
+.dt-name{flex:1;min-width:0;height:36px;padding:0 10px;border-radius:10px;border:1px solid transparent;background:none;color:var(--text);font-size:15px;font-weight:700}
+.dt-name:focus{border-color:var(--line-2);background:var(--surface-2)}
+.dt-rm{width:40px;height:40px;border-radius:12px;border:none;background:none;display:flex;align-items:center;justify-content:center}
+.dt-colors{display:flex;gap:10px}
+.dtype .pill{height:34px;padding:0 12px;font-size:13px}
+.hidden-types{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.hidden-types .pill{height:32px;font-size:12px}
+
 /* shorter screens (most phones with the browser bars showing) */
 @media (max-height:780px){
-  :root{--rest:470px;--runRest:470px}
+  :root{--rest:514px;--runRest:470px}
   .head{padding-top:calc(16px + env(safe-area-inset-top))}
   .head h1{font-size:26px}
   .stage{padding-top:12px}
   .amount{padding-top:12px}
   .amount .big-num{font-size:44px}
   .cups{padding-top:14px;gap:8px}
-  .cup{height:70px;padding-bottom:9px;gap:6px}
+  .cups{gap:6px}
+  .kchip{height:32px}
+  .cup{height:64px;padding-bottom:8px;gap:5px}
+  .cup.typed{gap:2px}
   .custom-btn{height:46px}
   .log-link{margin:10px 20px 12px;padding:12px 16px}
   :root{--navH:64px}

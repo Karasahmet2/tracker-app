@@ -82,6 +82,18 @@ The `tests/`, `package.json` and `node_modules/` folders don't affect the app. D
 
 ## Updates
 
+### Update 9 · tracker-v9 — Other drinks
+- **Tea, coffee, cola and your own drinks** are tracked beside water. **Only water fills the bottle and counts toward the goal.**
+- Today page: a row of drinks above the cups (**Water · Tea · Coffee · Cola · + Other**). Pick one and the cup buttons change to its sizes (tea: tea glass 100, cup 200, mug 300, pot 500 ml; coffee: Turkish 70, espresso 40, mug 250 ml; cola: can 330, bottle 500, glass 250 ml). Other drinks are added straight away with Undo — no pour, the bottle doesn't move.
+- Colours: tea is rabbit-blood red, coffee brown, cola nearly black (with a thin light rim so it shows on the dark themes).
+- Every drink grows a twig on the 24-hour line in its own colour. The Today's log card shows "2 tea · 1 coffee · +0.60 L other" when you've had other drinks.
+- **+ Other**: pick a name (ayran, juice, milk…) or type one, a colour and an amount. "Keep as a button" (on by default) adds it next to Cola; turned off, it's saved once under its name.
+- Log and calendar Day: every drink is listed with its name; an **All / Water / Other** filter; the Day page has a **Water vs other drinks** bar. Month and Week squares still fill with water only.
+- Add a drink to a past day, or change one: choose what it was. Changing a tea into water moves it into the bottle.
+- Settings → Water: **Other drinks and their sizes** — rename, recolour, add or remove sizes, remove a drink (its old drinks stay in your history; "bring back" undoes it), and **+ Add a drink type**.
+- Data: each drink now saves its `type` (`water`, `tea`, `coffee`, `cola`, your own, or `other` with a name and colour). Drinks from before this update count as water. No database upgrade needed; backups keep the type.
+- Tests: new t31 (other drinks on Today), t32 (+ Other), t33 (calendar and log split), t34 (drink types in Settings, backup).
+
 ### Update 8 · tracker-v8 — Settings page, pinned tabs
 - **The bottom tabs stay put.** They're pinned to the bottom of the screen; long pages (like a day with long notes in the calendar) scroll behind them instead of pushing them down.
 - **Settings is its own page**, opened from the gear at the top of every tab (Water, Running, Notes, Calendar), and divided into boxes:
@@ -158,6 +170,6 @@ The `tests/`, `package.json` and `node_modules/` folders don't affect the app. D
 - Tests t01–t11.
 
 ## Next
-- Update 8: sync with Supabase (Google sign-in), designed around the data as it is now.
+- Update 10: sync with Supabase (Google sign-in), designed around the data as it is now (drinks with their type).
 - Pin a note to a run or a day; privacy settings for notes.
 - Ideas: "how it felt" on runs; Stats across water and running.

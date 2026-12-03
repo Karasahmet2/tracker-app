@@ -1,7 +1,7 @@
 // =========================================================
 // Settings page (Update 8), plus Trash and Backup sheets.
 // =========================================================
-import { state, setSetting, setGoal, setRunGoal, restoreItem, reloadAll } from './state.js';
+import { state, setSetting, setGoal, setRunGoal, restoreItem, reloadAll, addDrinkType, updateDrinkType, isDarkColor, drinkLook, DRINK_COLORS, OTHER_COLOR } from './state.js';
 import { applyTheme, THEMES } from './themes.js';
 import * as db from './db.js';
 import { $, esc, icons, fmtMl, hhmm, openSheet, closeSheet, showToast, goBack } from './ui.js';
@@ -61,7 +61,13 @@ export function mountSettings(view) {
         <input type="checkbox" role="switch" class="switch" id="askIn" ${s.ask ? 'checked' : ''}></div>
       <div class="group"><span>Cup buttons</span><div class="pills" id="cupPills">${s.cups.map((ml) =>
         `<button class="pill" data-rm="${ml}" aria-label="Remove ${fmtMl(ml)} cup">${fmtMl(ml)}<span class="x" aria-hidden="true">×</span></button>`).join('')}
-        ${s.cups.length < 8 ? '<button class="pill add" id="addCup">+ Add cup</button>' : ''}</div></div>`)}
+        ${s.cups.length < 8 ? '<button class="pill add" id="addCup">+ Add cup</button>' : ''}</div></div>
+      <p class="hint">Only water fills the bottle and counts toward the goal. Other drinks are tracked beside it.</p>
+      <div class="group"><span>Other drinks and their sizes</span>
+        <div class="dtypes" id="drinkTypes">${(s.drinkTypes || []).filter((t) => !t.hidden).map(typeRow).join('')}</div>
+        <button class="custom-btn" id="addType">+ Add a drink type (juice, ayran…)</button>
+        ${(s.drinkTypes || []).some((t) => t.hidden) ? `<div class="hidden-types" id="hiddenTypes"><span>Removed:</span>${s.drinkTypes.filter((t) => t.hidden).map((t) => `<button class="pill" data-unhide="${t.id}">${esc(t.name)} · bring back</button>`).join('')}</div>` : ''}
+      </div>`)}
     ${box('setRun', 'Running', 'run', `
       ${numRow('runGoalIn', 'Weekly goal', s.runGoal, 'km', 'min="1" max="200" step="1"')}
       ${numRow('runBonusIn', 'Bonus lap', s.runBonus, 'km', 'min="1" max="100" step="1"')}
@@ -124,6 +130,32 @@ export function mountSettings(view) {
       setSetting('cups', before.filter((x) => x !== ml));
       showToast(`Removed the ${fmtMl(ml)} cup`, { undo: () => setSetting('cups', before) });
     };
+    // other drinks (Update 9)
+    $('addType').onclick = () => openTypeSheet();
+    $('drinkTypes').onclick = async (ev) => {
+      const row = ev.target.closest('[data-tid]'); if (!row) return;
+      const t = state.settings.drinkTypes.find((x) => x.id === row.dataset.tid); if (!t) return;
+      const c = ev.target.closest('[data-tcolor]');
+      if (c) { await updateDrinkType(t.id, { color: c.dataset.tcolor }); return; }
+      const rm = ev.target.closest('[data-rmsize]');
+      if (rm) {
+        const ml = Number(rm.dataset.rmsize), before = t.sizes;
+        await updateDrinkType(t.id, { sizes: t.sizes.filter((z) => z.ml !== ml) });
+        showToast(`Removed the ${fmtMl(ml)} ${t.name.toLowerCase()} size`, { undo: () => updateDrinkType(t.id, { sizes: before }) });
+        return;
+      }
+      if (ev.target.closest('[data-addsize]')) { openSizeSheet(t); return; }
+      if (ev.target.closest('[data-hide]')) {
+        await updateDrinkType(t.id, { hidden: true });
+        showToast(`Removed ${t.name} · its drinks stay in your history`, { undo: () => updateDrinkType(t.id, { hidden: false }) });
+      }
+    };
+    $('drinkTypes').onchange = (ev) => {
+      const inp = ev.target.closest('[data-tname]'); if (!inp) return;
+      const v = inp.value.trim().slice(0, 30);
+      if (v) updateDrinkType(inp.dataset.tname, { name: v }); else inp.value = state.settings.drinkTypes.find((x) => x.id === inp.dataset.tname).name;
+    };
+    if ($('hiddenTypes')) $('hiddenTypes').onclick = (ev) => { const b = ev.target.closest('[data-unhide]'); if (b) updateDrinkType(b.dataset.unhide, { hidden: false }); };
     // running
     $('runGoalIn').onchange = () => {
       const v = Math.round(Number($('runGoalIn').value) * 10) / 10;
@@ -141,13 +173,79 @@ export function mountSettings(view) {
   let pending = false;
   const update = () => {
     const a = document.activeElement;
-    if (a && a.tagName === 'INPUT' && a.type === 'number' && view.contains(a)) { pending = true; return; }
+    if (a && a.tagName === 'INPUT' && (a.type === 'number' || a.type === 'text') && view.contains(a)) { pending = true; return; }
     draw();
   };
   const onBlur = (e) => { if (pending && e.target.tagName === 'INPUT') { pending = false; setTimeout(draw, 0); } };
   view.addEventListener('focusout', onBlur);
   draw();
   return { update, destroy: () => { alive = false; view.removeEventListener('focusout', onBlur); } };
+}
+
+// one drink type in Settings: colour, name, sizes, remove
+function typeRow(t) {
+  const swatches = [t.color, ...DRINK_COLORS.filter((c) => c !== t.color)].slice(0, 6);
+  return `
+    <div class="dtype" data-tid="${t.id}">
+      <div class="dt-top">
+        <span class="dt-ico${isDarkColor(t.color) ? ' dark' : ''}" style="background:${t.color}"></span>
+        <input class="dt-name" type="text" maxlength="30" value="${esc(t.name)}" data-tname="${t.id}" aria-label="Name of ${esc(t.name)}">
+        <button class="dt-rm" data-hide aria-label="Remove ${esc(t.name)}">${icons.trash}</button>
+      </div>
+      <div class="dt-colors">${swatches.map((c) => `<button type="button" class="swatch-dot sm${isDarkColor(c) ? ' dark' : ''}${c === t.color ? ' on' : ''}" data-tcolor="${c}" style="background:${c}" aria-label="${esc(t.name)} colour ${c}" aria-pressed="${c === t.color}"></button>`).join('')}</div>
+      <div class="pills">${t.sizes.map((z) => `<button class="pill" data-rmsize="${z.ml}" aria-label="Remove ${esc(t.name)} ${z.label ? esc(z.label) + ' ' : ''}${fmtMl(z.ml)}">${z.label ? esc(z.label) + ' ' : ''}${fmtMl(z.ml)}<span class="x" aria-hidden="true">×</span></button>`).join('')}
+        ${t.sizes.length < 6 ? `<button class="pill add" data-addsize aria-label="Add a ${esc(t.name)} size">+ Size</button>` : ''}</div>
+    </div>`;
+}
+
+function openSizeSheet(t) {
+  openSheet(`
+    ${head(`Add a ${esc(t.name.toLowerCase())} size`)}
+    <div class="field"><label for="sizeLabel">Name (optional)</label><input id="sizeLabel" class="text-in" type="text" maxlength="20" placeholder="Glass, mug, can…"></div>
+    <div class="field"><label for="sizeMl">Amount (ml)</label><input id="sizeMl" class="text-in" type="number" inputmode="numeric" min="10" max="3000" step="10" value="250"></div>
+    <button class="btn primary" id="saveSize">Add size</button>`, {
+    label: 'Add a size',
+    onMount: () => {
+      $('saveSize').onclick = async () => {
+        const ml = Math.round(Number($('sizeMl').value) || 0);
+        const label = $('sizeLabel').value.trim().slice(0, 20);
+        if (ml < 10 || ml > 3000) { showToast('Pick an amount between 10 and 3000 ml'); return; }
+        const cur = state.settings.drinkTypes.find((x) => x.id === t.id);
+        closeSheet();
+        if (cur.sizes.some((z) => z.ml === ml)) { showToast(`${t.name} already has ${fmtMl(ml)}`); return; }
+        await updateDrinkType(t.id, { sizes: [...cur.sizes, { ml, label }] });
+      };
+    }
+  });
+}
+
+function openTypeSheet() {
+  let color = OTHER_COLOR;
+  openSheet(`
+    ${head('Add a drink type')}
+    <div class="field"><label for="typeName">Name</label><input id="typeName" class="text-in" type="text" maxlength="30" placeholder="Juice, ayran, milk…"></div>
+    <div class="group"><span>Colour</span><div class="swatches big" id="typeColors">${DRINK_COLORS.map((c) => `<button type="button" class="swatch-dot${isDarkColor(c) ? ' dark' : ''}${c === color ? ' on' : ''}" data-color="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${c === color}"></button>`).join('')}</div></div>
+    <div class="field"><label for="typeMl">First size (ml)</label><input id="typeMl" class="text-in" type="number" inputmode="numeric" min="10" max="3000" step="10" value="250"></div>
+    <p class="hint">Not counted toward your water goal.</p>
+    <button class="btn primary" id="saveType">Add drink type</button>`, {
+    label: 'Add a drink type',
+    onMount: (sheet) => {
+      $('typeColors').onclick = (ev) => {
+        const b = ev.target.closest('[data-color]'); if (!b) return;
+        color = b.dataset.color;
+        sheet.querySelectorAll('[data-color]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      };
+      $('saveType').onclick = async () => {
+        const name = $('typeName').value.trim();
+        const ml = Math.round(Number($('typeMl').value) || 0);
+        if (!name) { showToast('Give the drink a name'); return; }
+        if (state.settings.drinkTypes.some((t) => !t.hidden && t.name.toLowerCase() === name.toLowerCase())) { showToast(`You already have ${name}`); return; }
+        closeSheet();
+        await addDrinkType({ name, color, sizes: ml >= 10 && ml <= 3000 ? [{ ml, label: '' }] : [] });
+        showToast(`Added ${name}`);
+      };
+    }
+  });
 }
 
 function openAddCup() {
@@ -198,7 +296,7 @@ async function openTrash() {
   const rows = items.map((t) => `
     <li class="entry">
       <div class="ico ${t.kind === 'run' ? 'run' : t.kind === 'note' ? 'note-ico c-' + esc(t.color || 'plain') : ''}">${t.kind === 'run' ? icons.run : t.kind === 'note' ? icons.note : icons.cup(20)}</div>
-      <div class="what"><b>${t.kind === 'run' ? `${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? esc(String(t.text).slice(0, 40)) + (String(t.text).length > 40 ? '…' : '') : fmtMl(t.ml)}</b><span>${when(t)} · ${daysLeft(t)} days left</span></div>
+      <div class="what"><b>${t.kind === 'run' ? `${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? esc(String(t.text).slice(0, 40)) + (String(t.text).length > 40 ? '…' : '') : (t.type && t.type !== 'water' ? esc(drinkLook(t).name) + ' · ' : '') + fmtMl(t.ml)}</b><span>${when(t)} · ${daysLeft(t)} days left</span></div>
       <button class="restore" data-restore="${t.id}">Restore</button>
     </li>`).join('');
   openSheet(`
