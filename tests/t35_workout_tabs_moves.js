@@ -16,8 +16,15 @@ module.exports = async () => {
 
     // a new move with two types
     await page.goto(url + '#/workout/moves');
+    await page.setViewportSize({ width: 393, height: 700 });
     await page.locator('#newMove').click();
     await page.locator('#mvName').fill('Hanging knee raises');
+    // the long sheet scrolls with a finger, and Save is always on screen
+    await page.waitForFunction(() => document.querySelector('.sheet').style.touchAction === 'pan-y');
+    await page.waitForTimeout(400);                       // let the sheet finish sliding up
+    const save = await page.locator('#saveMove').boundingBox();
+    assert(save && save.y + save.height <= 700, 'Save button visible without scrolling');
+    await page.setViewportSize({ width: 393, height: 851 });
     await page.locator('#mvTypes [data-t="push"]').click();          // can't remove the last type…
     eq(await page.locator('#mvTypes [data-t="push"]').getAttribute('aria-pressed'), 'true', 'one type always stays');
     await page.locator('#mvTypes [data-t="pull"]').click();

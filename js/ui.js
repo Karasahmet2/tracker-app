@@ -109,8 +109,18 @@ function closeNow() {
 // Pull the sheet down to close it
 function enablePullDown(sheet) {
   let startY = null, dy = 0;
+  // A sheet taller than the screen must scroll up and down with a finger (Update 10 fix:
+  // the long New move sheet couldn't reach its Save button). Then pulling down to close
+  // only works from the top strip of the sheet.
+  const tall = () => sheet.scrollHeight > sheet.clientHeight + 2;
+  const fit = () => { sheet.style.touchAction = tall() ? 'pan-y' : ''; };
+  requestAnimationFrame(fit);
+  const watch = new MutationObserver(() => requestAnimationFrame(fit));
+  watch.observe(sheet, { childList: true, subtree: true });
+  window.addEventListener('resize', fit);
   sheet.addEventListener('pointerdown', (e) => {
     if (sheet.scrollTop > 0 || e.target.closest('input, textarea, select')) return;
+    if (tall() && e.clientY - sheet.getBoundingClientRect().top > 60) return;
     startY = e.clientY; dy = 0;
   });
   const move = (e) => {
@@ -130,6 +140,8 @@ function enablePullDown(sheet) {
   window.addEventListener('pointercancel', up);
   // listeners are cleaned up when the next sheet replaces this one
   sheet._cleanup = () => {
+    watch.disconnect();
+    window.removeEventListener('resize', fit);
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', up);

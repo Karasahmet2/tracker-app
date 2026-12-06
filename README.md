@@ -82,6 +82,10 @@ The `tests/`, `package.json` and `node_modules/` folders don't affect the app. D
 
 ## Updates
 
+### Update 10.1 · tracker-v10.1 — fix: can't save a new move
+- On a phone, sheets taller than the screen (New move, Add moves) couldn't be scrolled with a finger, so **Save move** was out of reach. Tall sheets now scroll up and down (pull down from the top strip to close), and the main button stays pinned at the bottom.
+- Test: t35 checks the sheet scrolls and Save is on screen.
+
 ### Update 10 · tracker-v10 — Workout
 - **Tabs:** Water · Running · Notes · **Workout**. The Calendar tab is gone: every page has a **calendar button at the top** that opens its own calendar (the switch inside still moves between Water, Running, Workout and Notes).
 - **Workout page:** buttons to **Workouts** and **Moves**, the **last 14 days** in two rows (last week, this week) with a dot per workout in its type colour, and a summary of the day you tap (workout name · moves · sets · minutes; it starts on your last workout day). Your **Current** workouts sit below for a quick start, and a workout in progress shows a **Continue** card.

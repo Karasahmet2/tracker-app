@@ -791,6 +791,9 @@ button:disabled{cursor:default}
 .seg2 button.on{background:var(--text);color:var(--bg);font-weight:700}
 .mv-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mv-form .hint{margin:-6px 0 0}
+/* the main button of a long sheet stays in view at the bottom */
+#saveMove,#pickBtns{position:sticky;bottom:0;z-index:2;box-shadow:0 -12px 16px var(--surface)}
+#pickBtns{background:var(--surface);padding:8px 0 4px}
 .lg-progress{margin:12px 20px 0;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
 .lg-progress i{display:block;height:100%}
 .lg-changes{margin:10px 20px 0;padding:8px 12px;border-radius:12px;background:#3A3216;color:#F5C344;font-size:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
