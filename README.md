@@ -82,6 +82,17 @@ The `tests/`, `package.json` and `node_modules/` folders don't affect the app. D
 
 ## Updates
 
+### Update 10 · tracker-v10 — Workout
+- **Tabs:** Water · Running · Notes · **Workout**. The Calendar tab is gone: every page has a **calendar button at the top** that opens its own calendar (the switch inside still moves between Water, Running, Workout and Notes).
+- **Workout page:** buttons to **Workouts** and **Moves**, the **last 14 days** in two rows (last week, this week) with a dot per workout in its type colour, and a summary of the day you tap (workout name · moves · sets · minutes; it starts on your last workout day). Your **Current** workouts sit below for a quick start, and a workout in progress shows a **Continue** card.
+- **Moves:** name, **one or more types** (Push, Pull, Legs, Core), counted in **reps or time**, each side, default reps/time, tempo, **extra weight**, note, ♥ liked. A move used in a workout can't be deleted — **archive** it instead (Archived · bring back); unused moves go to Trash.
+- **Workouts:** built from your moves. Each move (or **superset** of moves) has **sets, rest between sets and rest after the move**; each move has reps or time, tempo and weight. A brief shows **moves · sets · ~minutes**. Tag workouts **● Current** and/or **◷ Previous** (never automatic) and filter by type and tag. ⋯ menu: Current, Previous, Edit, **Duplicate** (opens the editor with a copy), Delete (Trash, Undo).
+- **Logging:** each set with − / + for reps or seconds, a weight button per move, **✎ Edit** (sets, rests, reps, tempo, weight), + / − set, skip, reorder or remove the moves still to come, add a move. Leave and come back any time.
+- **Done:** moves · sets · minutes and every set you did. If you changed things, choose **Update the workout** or **Only this time**. Past logs never change. Add a note, or delete the log.
+- **Workout calendar:** month view with dots per workout, a WEEK column with the count, a type filter, and the tapped day's workouts.
+- Settings: a **Workout** box (types, workouts, moves); Workout can be the start page. Backups and Trash include moves, workouts and logs. Database v4 (new stores: moves, workouts, sessions).
+- Tests: t35 (tabs, calendar buttons, moves), t36 (workout editor, filters, duplicate), t37 (logging and changes), t38 (14 days, calendar, backup). t12, t21, t26 now open calendars from the top button.
+
 ### Update 9 · tracker-v9 — Other drinks
 - **Tea, coffee, cola and your own drinks** are tracked beside water. **Only water fills the bottle and counts toward the goal.**
 - Today page: a row of drinks above the cups (**Water · Tea · Coffee · Cola · + Other**). Pick one and the cup buttons change to its sizes (tea: tea glass 100, cup 200, mug 300, pot 500 ml; coffee: Turkish 70, espresso 40, mug 250 ml; cola: can 330, bottle 500, glass 250 ml). Other drinks are added straight away with Undo — no pour, the bottle doesn't move.
@@ -170,6 +181,7 @@ The `tests/`, `package.json` and `node_modules/` folders don't affect the app. D
 - Tests t01–t11.
 
 ## Next
-- Update 10: sync with Supabase (Google sign-in), designed around the data as it is now (drinks with their type).
+- Update 11: sync with Supabase (Google sign-in), designed around the data as it is now (drinks with their type, workouts).
+- Later for Workout: rest and hold timers, charts of your progress per move.
 - Pin a note to a run or a day; privacy settings for notes.
 - Ideas: "how it felt" on runs; Stats across water and running.

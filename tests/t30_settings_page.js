@@ -11,7 +11,7 @@ module.exports = async () => {
       await page.waitForSelector('#setData');
     }
     const boxes = await page.locator('.set-box h2').allInnerTexts();
-    eq(boxes.join(' | '), 'Your data | General | Water | Running | Notes | About', 'the boxes, in order');
+    eq(boxes.join(' | '), 'Your data | General | Water | Running | Notes | Workout | About', 'the boxes, in order');
     assert((await text(page, '#appVersion')).startsWith('tracker-v'), 'version');
     assert(await page.locator('.backup-card').count() === 1, 'backup card in Your data');
 

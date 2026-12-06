@@ -95,7 +95,34 @@ async function seedTyped(page, rows) {
   await page.waitForSelector('#view > *');
 }
 
+// Update 10: put moves / workouts / sessions straight into the database, then reload
+async function seedWorkout(page, data) {
+  await page.evaluate((data) => new Promise((resolve, reject) => {
+    const req = indexedDB.open('tracker');
+    req.onsuccess = () => {
+      const tx = req.result.transaction(['moves', 'workouts', 'sessions'], 'readwrite');
+      ['moves', 'workouts', 'sessions'].forEach((n) => (data[n] || []).forEach((x) => tx.objectStore(n).put(x)));
+      tx.oncomplete = () => { req.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  }), data);
+  await page.reload();
+  await page.waitForSelector('#view > *');
+}
+// a small set of moves and one workout to start from
+const MOVES = [
+  { id: 'm1', ts: 1, name: 'Normal push-ups', types: ['push'], mode: 'reps', side: false, reps: 12, secs: 30, tempo: '2010', kg: 0, note: '', liked: false, archived: false },
+  { id: 'm2', ts: 1, name: 'Scapula push-ups', types: ['push'], mode: 'reps', side: false, reps: 8, secs: 30, tempo: '2010', kg: 0, note: '', liked: false, archived: false },
+  { id: 'm3', ts: 1, name: 'Plank hold', types: ['push', 'core'], mode: 'time', side: false, reps: 8, secs: 60, tempo: '', kg: 0, note: '', liked: false, archived: false },
+  { id: 'm4', ts: 1, name: 'Australian pull-ups', types: ['pull'], mode: 'reps', side: false, reps: 8, secs: 30, tempo: '2010', kg: 0, note: '', liked: false, archived: false }
+];
+const PUSH2 = { id: 'w1', ts: 1, updated: 1, name: 'Push · Level 2', type: 'push', current: true, previous: false, blocks: [
+  { id: 'b1', sets: 2, rest: 120, after: 90, items: [{ moveId: 'm1', reps: 12, secs: 30, tempo: '2010', kg: 5 }] },
+  { id: 'b2', sets: 2, rest: 180, after: 120, items: [{ moveId: 'm2', reps: 8, secs: 30, tempo: '2010', kg: 0 }, { moveId: 'm3', reps: 8, secs: 60, tempo: '', kg: 0 }] }
+] };
+
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 function eq(a, b, msg) { if (a !== b) throw new Error(`${msg}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); }
 
-module.exports = { openApp, addCup, turnOffAsk, seedDrinks, seedTyped, text, assert, eq, ROOT, startServer };
+module.exports = { openApp, addCup, turnOffAsk, seedDrinks, seedTyped, seedWorkout, MOVES, PUSH2, text, assert, eq, ROOT, startServer };

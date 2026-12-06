@@ -3,7 +3,7 @@
 // Raise VERSION by one in every update (and in js/version.js):
 // that's what tells phones a new version exists.
 // =========================================================
-const VERSION = 'tracker-v9';
+const VERSION = 'tracker-v10';
 
 const FILES = [
   './',
@@ -23,6 +23,9 @@ const FILES = [
   './js/runcal.js',
   './js/notes.js',
   './js/notescal.js',
+  './js/workout.js',
+  './js/wlog.js',
+  './js/wcal.js',
   './js/safety.js',
   './js/version.js',
   './icons/icon.svg',

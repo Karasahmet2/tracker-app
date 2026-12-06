@@ -56,6 +56,7 @@ export function mountToday(view) {
       <div><div class="date" id="dateLabel"></div><h1>Water</h1></div>
       <div class="head-right">
         <button class="icon-btn backup-btn" id="backupBtn" aria-label="Back up your data">${icons.backup}<i class="due-dot hidden" id="backupDot"></i></button>
+        <a class="icon-btn" href="#/calendar" id="calBtn" aria-label="Water calendar">${icons.cal}</a>
         <button class="icon-btn" id="settingsBtn" aria-label="Settings">${icons.sliders}</button>
       </div>
     </header>

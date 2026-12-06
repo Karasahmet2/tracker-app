@@ -57,7 +57,7 @@ export function mountRunning(view) {
   view.innerHTML = `
     <header class="head">
       <div><div class="date" id="runWeek"></div><h1>Running</h1></div>
-      <div class="head-right"><button class="icon-btn" id="runSettings" aria-label="Settings">${icons.sliders}</button></div>
+      <div class="head-right"><a class="icon-btn" href="#/calendar/run" id="calBtn" aria-label="Running calendar">${icons.cal}</a><button class="icon-btn" id="runSettings" aria-label="Settings">${icons.sliders}</button></div>
     </header>
     <section class="track-wrap" aria-label="This week's running">
       <div class="track" id="track">

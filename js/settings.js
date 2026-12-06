@@ -1,7 +1,7 @@
 // =========================================================
 // Settings page (Update 8), plus Trash and Backup sheets.
 // =========================================================
-import { state, setSetting, setGoal, setRunGoal, restoreItem, reloadAll, addDrinkType, updateDrinkType, isDarkColor, drinkLook, DRINK_COLORS, OTHER_COLOR } from './state.js';
+import { state, setSetting, setGoal, setRunGoal, restoreItem, reloadAll, WTYPES, WTYPE_IDS, addDrinkType, updateDrinkType, isDarkColor, drinkLook, DRINK_COLORS, OTHER_COLOR } from './state.js';
 import { applyTheme, THEMES } from './themes.js';
 import * as db from './db.js';
 import { $, esc, icons, fmtMl, hhmm, openSheet, closeSheet, showToast, goBack } from './ui.js';
@@ -16,7 +16,7 @@ const head = (title) =>
 export function openSettings() { location.hash = '#/settings'; }
 
 const NOTE_COLOURS = [['plain', 'Plain'], ['yellow', 'Yellow'], ['green', 'Green'], ['blue', 'Blue'], ['pink', 'Pink'], ['purple', 'Purple']];
-const START_PAGES = [['water', 'Water'], ['running', 'Running'], ['notes', 'Notes'], ['calendar', 'Calendar']];
+const START_PAGES = [['water', 'Water'], ['running', 'Running'], ['notes', 'Notes'], ['workout', 'Workout'], ['calendar', 'Water calendar']];
 const box = (id, title, dot, body, sub = '') =>
   `<section class="set-box" id="${id}" aria-labelledby="${id}-h"><div class="set-head"><i class="set-dot ${dot}"></i><h2 id="${id}-h">${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
 const numRow = (id, label, value, unit, attrs) =>
@@ -75,6 +75,10 @@ export function mountSettings(view) {
     ${box('setNotes', 'Notes', 'note', `
       <div class="group"><span>Colour for new notes</span><div class="swatches big" id="noteColorPick">${NOTE_COLOURS.map(([c, n]) =>
         `<button type="button" class="swatch-dot c-${c} ${s.noteColor === c ? 'on' : ''}" data-nc="${c}" aria-label="${n}" aria-pressed="${s.noteColor === c}"></button>`).join('')}</div></div>`)}
+    ${box('setWorkout', 'Workout', 'wk', `
+      <div class="set-row"><span>Types</span><span class="type-legend">${WTYPE_IDS.map((t) => `<span><i style="background:${WTYPES[t].color}"></i>${WTYPES[t].name}</span>`).join('')}</span></div>
+      <a class="set-row link" href="#/workout/list" id="setWorkouts"><span>Workouts</span><b>${state.workouts.length} ›</b></a>
+      <a class="set-row link" href="#/workout/moves" id="setMoves"><span>Moves<small>${state.moves.filter((m) => m.archived).length} archived · in the Moves page</small></span><b>${state.moves.filter((m) => !m.archived).length} ›</b></a>`)}
     ${box('setAbout', 'About', 'grey', `<div class="set-row"><span>Version</span><b id="appVersion">${esc(APP_VERSION)}</b></div>`)}
     </div>`;
     wire(s);
@@ -295,8 +299,8 @@ async function openTrash() {
   const when = (t) => `${new Date(t.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hhmm(t.ts)}`;
   const rows = items.map((t) => `
     <li class="entry">
-      <div class="ico ${t.kind === 'run' ? 'run' : t.kind === 'note' ? 'note-ico c-' + esc(t.color || 'plain') : ''}">${t.kind === 'run' ? icons.run : t.kind === 'note' ? icons.note : icons.cup(20)}</div>
-      <div class="what"><b>${t.kind === 'run' ? `${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? esc(String(t.text).slice(0, 40)) + (String(t.text).length > 40 ? '…' : '') : (t.type && t.type !== 'water' ? esc(drinkLook(t).name) + ' · ' : '') + fmtMl(t.ml)}</b><span>${when(t)} · ${daysLeft(t)} days left</span></div>
+      <div class="ico ${t.kind === 'run' ? 'run' : t.kind === 'note' ? 'note-ico c-' + esc(t.color || 'plain') : ['move', 'workout', 'session'].includes(t.kind) ? 'wk' : ''}">${t.kind === 'run' ? icons.run : t.kind === 'note' ? icons.note : ['move', 'workout', 'session'].includes(t.kind) ? icons.dumb : icons.cup(20)}</div>
+      <div class="what"><b>${t.kind === 'move' ? `Move · ${esc(t.name)}` : t.kind === 'workout' ? `Workout · ${esc(t.name)}` : t.kind === 'session' ? `Log · ${esc(t.name)}` : t.kind === 'run' ? `${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? esc(String(t.text).slice(0, 40)) + (String(t.text).length > 40 ? '…' : '') : (t.type && t.type !== 'water' ? esc(drinkLook(t).name) + ' · ' : '') + fmtMl(t.ml)}</b><span>${when(t)} · ${daysLeft(t)} days left</span></div>
       <button class="restore" data-restore="${t.id}">Restore</button>
     </li>`).join('');
   openSheet(`
@@ -310,6 +314,7 @@ async function openTrash() {
         if (!b) return;
         const t = await restoreItem(b.dataset.restore);
         b.closest('li').remove();
+        if (t && ['move', 'workout', 'session'].includes(t.kind)) { showToast(`Restored ${t.name}`); return; }
         if (t) showToast(t.kind === 'run' ? `Restored the ${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? 'Restored the note' : `Restored ${fmtMl(t.ml)}`);
         if (!$('trashList').children.length) $('trashList').innerHTML = '<li class="empty">Trash is empty.</li>';
       };

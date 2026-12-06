@@ -7,8 +7,13 @@
 //   runs     { id, ts, km, sec, where, incline }   one row per run (v2)
 //              where: 'outdoor' | 'treadmill'; incline in % (treadmill only)
 //   notes    { id, ts, edited, text, color } quick notes (v3); ts = when written
-//   trash    { ...item, kind, deletedAt }    deleted drinks/runs/notes, kept 30 days
-//              kind: 'drink' | 'run' | 'note'
+//   moves    { id, ts, name, types[], mode, side, reps, secs, tempo, kg, note, liked, archived }  (v4)
+//   workouts { id, ts, updated, name, type, current, previous, blocks[] }   (v4)
+//              block: { id, sets, rest, after, items: [{ moveId, reps|secs, tempo, kg }] }
+//   sessions { id, ts, end, workoutId, name, type, blocks[], note, changes[], decided }  (v4)
+//              a snapshot of the workout as it was done, with every set's log
+//   trash    { ...item, kind, deletedAt }    deleted items, kept 30 days
+//              kind: 'drink' | 'run' | 'note' | 'move' | 'workout' | 'session'
 //   settings { key, value }
 //
 // Changing the layout? Bump DB_VERSION and add a step in migrate()
@@ -16,7 +21,7 @@
 // =========================================================
 
 const DB_NAME = 'tracker';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 export const TRASH_DAYS = 30;
 
 let dbPromise = null;
@@ -40,7 +45,14 @@ function migrate(db, oldVersion) {
       const notes = db.createObjectStore('notes', { keyPath: 'id' });
       notes.createIndex('ts', 'ts');
     }
-    // case 3: future migrations go here
+    // falls through
+    case 3: {                                   // Update 10: workouts
+      db.createObjectStore('moves', { keyPath: 'id' });
+      db.createObjectStore('workouts', { keyPath: 'id' });
+      const sessions = db.createObjectStore('sessions', { keyPath: 'id' });
+      sessions.createIndex('ts', 'ts');
+    }
+    // case 4: future migrations go here
   }
 }
 
@@ -100,7 +112,7 @@ export async function removeRun(id) {
 }
 
 // Move any item to the Trash / back. kind 'drink' → drinks store, 'run' → runs store.
-const STORE_OF = { drink: 'drinks', run: 'runs', note: 'notes' };
+const STORE_OF = { drink: 'drinks', run: 'runs', note: 'notes', move: 'moves', workout: 'workouts', session: 'sessions' };
 export async function trashItem(kind, id) {
   const db = await open();
   const name = STORE_OF[kind];
@@ -116,7 +128,7 @@ export async function trashItem(kind, id) {
 }
 export async function restoreItem(id) {
   const db = await open();
-  const tx = db.transaction(['drinks', 'runs', 'notes', 'trash'], 'readwrite');
+  const tx = db.transaction(['drinks', 'runs', 'notes', 'moves', 'workouts', 'sessions', 'trash'], 'readwrite');
   const trash = tx.objectStore('trash');
   const t = await done(trash.get(id));
   if (t) {
@@ -138,6 +150,11 @@ export async function putNote(n) {
 export async function removeNote(id) {
   return done((await store('notes', 'readwrite')).delete(id));
 }
+
+// ---------- workouts (Update 10) ----------
+export async function all(name) { return done((await store(name)).getAll()); }
+export async function put(name, item) { return done((await store(name, 'readwrite')).put(item)); }
+export async function remove(name, id) { return done((await store(name, 'readwrite')).delete(id)); }
 
 // ---------- trash ----------
 export async function trashList() {
@@ -177,13 +194,14 @@ export async function setSettings(obj) {
 
 // ---------- backup ----------
 export async function exportAll() {
-  return { drinks: await allDrinks(), runs: await allRuns(), notes: await allNotes(), trash: await trashList(), settings: await getSettings() };
+  return { drinks: await allDrinks(), runs: await allRuns(), notes: await allNotes(), moves: await all('moves'), workouts: await all('workouts'), sessions: await all('sessions'), trash: await trashList(), settings: await getSettings() };
 }
 
 // Replaces everything with the backup's contents
 export async function importAll(data) {
   const db = await open();
-  const tx = db.transaction(['drinks', 'runs', 'notes', 'trash', 'settings'], 'readwrite');
+  const tx = db.transaction(['drinks', 'runs', 'notes', 'moves', 'workouts', 'sessions', 'trash', 'settings'], 'readwrite');
+  ['moves', 'workouts', 'sessions'].forEach((n) => { const s = tx.objectStore(n); s.clear(); (data[n] || []).forEach((x) => s.put(x)); });
   const drinks = tx.objectStore('drinks'), runs = tx.objectStore('runs'), notes = tx.objectStore('notes'), trash = tx.objectStore('trash'), settings = tx.objectStore('settings');
   drinks.clear(); runs.clear(); notes.clear(); trash.clear(); settings.clear();
   (data.notes || []).forEach((n) => notes.put(n));

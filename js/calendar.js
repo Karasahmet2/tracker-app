@@ -21,7 +21,7 @@ export const addDays = (date, n) => { const d = new Date(date); d.setDate(d.getD
 export const mondayOf = (date) => addDays(date, -((date.getDay() + 6) % 7));
 export const todayKey = () => dayKey(Date.now());
 export const isFuture = (key) => key > todayKey();
-export const href = (view, key, habit = 'water') => `#/calendar/${habit === 'water' ? '' : habit + '/'}${habit === 'notes' ? 'month' : view}/${key}`;
+export const href = (view, key, habit = 'water') => `#/calendar/${habit === 'water' ? '' : habit + '/'}${habit === 'notes' || habit === 'workout' ? 'month' : view}/${key}`;
 
 // Totals for every day, worked out once per page draw
 function totalsByDay() {
@@ -38,7 +38,7 @@ export const WAVE = (fill) =>
 // Page shell: title, Day/Week/Month switch, ‹ period ›
 // =========================================================
 export function shell(view, key, { label, right, prevKey, nextKey, habit = 'water', legend }) {
-  const HABIT_NAME = { water: 'Water', run: 'Running', notes: 'Notes' };
+  const HABIT_NAME = { water: 'Water', run: 'Running', notes: 'Notes', workout: 'Workout' };
   const h = (v, k) => href(v, k, habit);
   const tabs = ['day', 'week', 'month'];
   return `
@@ -49,9 +49,10 @@ export function shell(view, key, { label, right, prevKey, nextKey, habit = 'wate
     <div class="habit-switch" role="tablist" aria-label="Habit">
         <a href="${href(view, key, 'water')}" role="tab" aria-selected="${habit === 'water'}" class="${habit === 'water' ? 'on' : ''}" data-habit="water">Water</a>
         <a href="${href(view, key, 'run')}" role="tab" aria-selected="${habit === 'run'}" class="${habit === 'run' ? 'on run' : ''}" data-habit="run">Running</a>
+        <a href="${href(view, key, 'workout')}" role="tab" aria-selected="${habit === 'workout'}" class="${habit === 'workout' ? 'on wk' : ''}" data-habit="workout">Workout</a>
         <a href="${href(view, key, 'notes')}" role="tab" aria-selected="${habit === 'notes'}" class="${habit === 'notes' ? 'on notes' : ''}" data-habit="notes">Notes</a>
     </div>
-    <div class="zoom ${habit} ${habit === 'notes' ? 'hidden' : ''}" role="tablist" aria-label="Zoom">
+    <div class="zoom ${habit} ${habit === 'notes' || habit === 'workout' ? 'hidden' : ''}" role="tablist" aria-label="Zoom">
       ${tabs.map((v) => `<a href="${h(v, key)}" role="tab" aria-selected="${v === view}" class="${v === view ? 'on' : ''}" data-zoom="${v}">${v[0].toUpperCase() + v.slice(1)}</a>`).join('')}
     </div>
     <div class="period">
@@ -67,7 +68,7 @@ export function shell(view, key, { label, right, prevKey, nextKey, habit = 'wate
     <div class="legend">
       ${legend || `<span><i style="background:var(--water)"></i>Up to goal</span>
       <span><i style="background:var(--bonus)"></i>Extra</span>${view === 'month' ? '<span><i class="ring-i water"></i>Week</span>' : ''}`}
-      ${habit === 'notes' ? '' : '<span class="legend-tip">Pinch to zoom</span>'}
+      ${habit === 'notes' || habit === 'workout' ? '' : '<span class="legend-tip">Pinch to zoom</span>'}
     </div>`;
 }
 

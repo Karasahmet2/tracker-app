@@ -6,6 +6,10 @@
 //   #/calendar/month|week|day/YYYY-MM-DD   Calendar (also /calendar/run/…)
 //   #/notes, #/notes/YYYY-MM-DD           Notes (jump to a day)
 //   #/calendar/notes/month/YYYY-MM-DD     Notes calendar
+//   #/workout …                           Workout (Update 10): main page, /list, /edit/ID|new,
+//                                         /moves, /do/SESSION, /session/SESSION
+//   #/calendar/workout/month/YYYY-MM-DD   Workout calendar
+// Calendars open from the calendar button at the top of each page.
 // =========================================================
 import { load, onChange, state, setSetting } from './state.js';
 import { $, dayKey, handleBack, isSheetOpen, showToast } from './ui.js';
@@ -18,20 +22,29 @@ import { mountNotesCalendar } from './notescal.js';
 import { applyTheme } from './themes.js';
 import { askPersist, checkPersisted, backupDue, hasAnyData } from './safety.js';
 import { openBackup, mountSettings } from './settings.js';
+import { mountWorkout, mountWorkoutList, mountWorkoutEdit, mountMoves } from './workout.js';
+import { mountSessionLog, mountSessionDone } from './wlog.js';
+import { mountWorkoutCalendar } from './wcal.js';
 
 const routes = {
   '/water': { tab: 'water', mount: mountToday },
   '/water/log': { tab: 'water', mount: mountLog },
   '/running': { tab: 'running', mount: mountRunning },
-  '/calendar': { tab: 'calendar', mount: mountCalendar },     // takes /view/date after it
-  '/calendar/run': { tab: 'calendar', mount: mountRunCalendar, habit: 'run' },
+  '/calendar': { tab: 'water', mount: mountCalendar },        // takes /view/date after it
+  '/calendar/run': { tab: 'running', mount: mountRunCalendar },
   '/notes': { tab: 'notes', mount: mountNotes },
-  '/calendar/notes': { tab: 'calendar', mount: mountNotesCalendar, habit: 'notes' },
+  '/calendar/notes': { tab: 'notes', mount: mountNotesCalendar },
+  '/workout': { tab: 'workout', mount: mountWorkout },
+  '/workout/list': { tab: 'workout', mount: mountWorkoutList },
+  '/workout/edit': { tab: 'workout', mount: mountWorkoutEdit },
+  '/workout/moves': { tab: 'workout', mount: mountMoves },
+  '/workout/do': { tab: 'workout', mount: mountSessionLog },
+  '/workout/session': { tab: 'workout', mount: mountSessionDone },
+  '/calendar/workout': { tab: 'workout', mount: mountWorkoutCalendar },
   '/settings': { tab: null, mount: mountSettings }
 };
 
-let page = null;
-let lastHabit = 'water';          // { update, destroy } of the page on screen
+let page = null;                  // { update, destroy } of the page on screen
 let lastDay = dayKey(Date.now());
 
 function comingSoon(view, title, text) {
@@ -54,12 +67,6 @@ function show() {
   const { route, params } = resolve();
   if (page) page.destroy();
   page = route.mount($('view'), params);
-  // the Calendar tab opens the habit you were last looking at
-  if (route.tab === 'water') lastHabit = 'water';
-  if (route.tab === 'running' || route.habit === 'run') lastHabit = 'run';
-  if (route.tab === 'notes' || route.habit === 'notes') lastHabit = 'notes';
-  if (route.tab === 'calendar' && !route.habit) lastHabit = 'water';
-  document.querySelector('#nav [data-tab="calendar"]').setAttribute('href', { water: '#/calendar', run: '#/calendar/run', notes: '#/calendar/notes' }[lastHabit]);
   document.querySelectorAll('#nav [data-tab]').forEach((a) => {
     const on = a.dataset.tab === route.tab;
     a.classList.toggle('active', on);
@@ -93,7 +100,7 @@ async function start() {
   applyTheme(state.settings.theme);
   onChange(() => { if ((document.documentElement.dataset.theme || 'midnight') !== state.settings.theme) applyTheme(state.settings.theme); });
   // Update 8: open on the start page chosen in Settings
-  const START = { water: '#/water', running: '#/running', notes: '#/notes', calendar: '#/calendar' };
+  const START = { water: '#/water', running: '#/running', notes: '#/notes', workout: '#/workout', calendar: '#/calendar' };
   if (!location.hash) history.replaceState({ depth: 0 }, '', START[state.settings.startPage] || '#/water');
   else if (!history.state) history.replaceState({ depth: 0 }, '');
   sessionStorage.setItem('depth', String(history.state.depth));

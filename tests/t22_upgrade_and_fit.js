@@ -23,7 +23,7 @@ module.exports = async () => {
       };
       r.onsuccess = () => {
         const tx = r.result.transaction(['drinks', 'settings'], 'readwrite');
-        tx.objectStore('drinks').put({ id: 'old1', ts: Date.now() - 3600e3, ml: 750 });
+        tx.objectStore('drinks').put({ id: 'old1', ts: Date.now() - 60e3, ml: 750 });
         tx.objectStore('settings').put({ key: 'goal', value: 3000 });
         tx.oncomplete = () => { r.result.close(); res(); };
       };
@@ -34,7 +34,8 @@ module.exports = async () => {
     eq(await page.locator('#totalNum').innerText(), '0.75', 'old drink kept');
     eq(await page.locator('#goalOf').innerText(), '/ 3 L', 'old goal kept');
     const stores = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('tracker'); r.onsuccess = () => { res([r.result.version, [...r.result.objectStoreNames]]); r.result.close(); }; }));
-    eq(stores[0], 3, 'database upgraded to the latest version');
+    eq(stores[0], 4, 'database upgraded to the latest version');
+    assert(['moves', 'workouts', 'sessions'].every((n) => stores[1].includes(n)), 'workout stores added (Update 10)');
     assert(stores[1].includes('notes'), 'notes store added');
     assert(stores[1].includes('runs'), 'runs store added');
 

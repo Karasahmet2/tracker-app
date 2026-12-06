@@ -15,8 +15,8 @@ module.exports = async () => {
     await page.goto(url + '#/running');
     await page.reload();
     await page.waitForSelector('#track');
-    // the Calendar tab follows the habit you were looking at
-    await page.locator('#nav a[data-tab="calendar"]').click();
+    // the calendar button opens this page's own calendar
+    await page.locator('#calBtn').click();   // Update 10: the calendar opens from the top of each page
     await page.waitForSelector('#monthGrid');
     assert(page.url().includes('#/calendar/run'), 'opens the running calendar');
     eq(await text(page, '.period-right'), '23.0 km · 4 runs', 'month total');

@@ -8,7 +8,7 @@ module.exports = async () => {
       ['2026-11-17T09:00', 2000], ['2026-11-17T18:00', 1320],         // 3.32 L = full + 820 extra
       ['2026-10-30T10:00', 2500]                                       // other month, shown faded
     ]);
-    await page.locator('#nav a[data-tab="calendar"]').click();
+    await page.locator('#calBtn').click();   // Update 10: the calendar opens from the top of each page
     await page.waitForSelector('#monthGrid');
     eq(await text(page, '#periodLabel'), 'November 2026', 'opens on this month');
     eq(await page.locator('#monthGrid .mcell').count(), 42, 'six weeks (1 Nov is a Sunday), Monday first');

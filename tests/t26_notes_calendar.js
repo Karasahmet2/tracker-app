@@ -18,8 +18,8 @@ module.exports = async () => {
     }));
     await page.reload();
     await page.waitForSelector('.note');
-    // the Calendar tab opens the notes calendar after visiting Notes
-    await page.locator('#nav a[data-tab="calendar"]').click();
+    // the calendar button on Notes opens the notes calendar
+    await page.locator('#calBtn').click();   // Update 10: the calendar opens from the top of each page
     await page.waitForSelector('#monthGrid');
     assert(page.url().includes('#/calendar/notes'), 'notes calendar');
     assert(await page.locator('.zoom.hidden').count() === 1, 'month only: no Day/Week/Month switch');
