@@ -1,3 +1,4 @@
+import { APP } from './config.js';
 // =========================================================
 // Themes. The colours themselves live in css/style.css
 // ([data-theme="…"] blocks); this file switches between them.
@@ -14,5 +15,5 @@ export function applyTheme(id) {
   if (t.id === 'midnight') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t.id);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.bar);
-  try { localStorage.setItem('tracker-theme', t.id); } catch (e) {}
+  try { localStorage.setItem(APP.id + '-theme', t.id); } catch (e) {}
 }

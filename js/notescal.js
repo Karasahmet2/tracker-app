@@ -5,7 +5,7 @@
 // =========================================================
 import { state, notesOn } from './state.js';
 import { $, dayKey } from './ui.js';
-import { shell, href, keyToDate, isKey, addDays, mondayOf, todayKey, isFuture } from './calendar.js';
+import { shell, href, keyToDate, isKey, addDays, mondayOf, todayKey, isFuture } from './calshell.js';
 import { noteCard, openNoteSheet } from './notes.js';
 
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];

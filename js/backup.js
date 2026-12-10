@@ -42,15 +42,11 @@ export async function loadBackup(file) {
         if (out.type === 'other') { out.name = String(d.name || 'Other').slice(0, 30); out.color = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : '#A88BF5'; }
         return out;
       }),
-    runs: (data.runs || []).filter((r) => r && typeof r.id === 'string' && Number.isFinite(r.ts) && Number.isFinite(r.km))
-      .map((r) => ({ id: r.id, ts: r.ts, km: r.km, sec: Number(r.sec) || 0, where: r.where === 'treadmill' ? 'treadmill' : 'outdoor', incline: Number(r.incline) || 0 })),
     notes: (data.notes || []).filter((n) => n && typeof n.id === 'string' && Number.isFinite(n.ts) && typeof n.text === 'string')
       .map((n) => ({ id: n.id, ts: n.ts, edited: Number.isFinite(n.edited) ? n.edited : null, text: n.text, color: String(n.color || 'plain') })),
-    // Update 10: workouts (older backups have none)
-    moves: (data.moves || []).filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string'),
-    workouts: (data.workouts || []).filter((w) => w && typeof w.id === 'string' && Array.isArray(w.blocks)),
-    sessions: (data.sessions || []).filter((x) => x && typeof x.id === 'string' && Number.isFinite(x.ts) && Array.isArray(x.blocks)),
-    trash: (data.trash || []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.ts)),
+    // Update 11: to-dos (older backups have none)
+    todos: (data.todos || []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.ts) && typeof t.title === 'string'),
+    trash: (data.trash || []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.ts) && ['drink', 'note', 'todo'].includes(t.kind)),
     settings: data.settings && typeof data.settings === 'object' ? data.settings : {}
   };
   await db.importAll(clean);

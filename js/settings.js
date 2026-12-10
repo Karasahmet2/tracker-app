@@ -1,13 +1,13 @@
 // =========================================================
 // Settings page (Update 8), plus Trash and Backup sheets.
 // =========================================================
-import { state, setSetting, setGoal, setRunGoal, restoreItem, reloadAll, WTYPES, WTYPE_IDS, addDrinkType, updateDrinkType, isDarkColor, drinkLook, DRINK_COLORS, OTHER_COLOR } from './state.js';
+import { state, setSetting, setGoal, restoreItem, reloadAll, addDrinkType, updateDrinkType, isDarkColor, drinkLook, DRINK_COLORS, OTHER_COLOR, TODO_KINDS, TODO_KIND_IDS } from './state.js';
 import { applyTheme, THEMES } from './themes.js';
 import * as db from './db.js';
 import { $, esc, icons, fmtMl, hhmm, openSheet, closeSheet, showToast, goBack } from './ui.js';
 import { saveBackup, loadBackup } from './backup.js';
 import { safety, askPersist, checkPersisted, lastBackupText, backupDue } from './safety.js';
-import { APP_VERSION } from './version.js';
+import { APP, APP_VERSION } from './config.js';
 
 const head = (title) =>
   `<div class="sheet-head"><h2>${title}</h2><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>`;
@@ -16,7 +16,7 @@ const head = (title) =>
 export function openSettings() { location.hash = '#/settings'; }
 
 const NOTE_COLOURS = [['plain', 'Plain'], ['yellow', 'Yellow'], ['green', 'Green'], ['blue', 'Blue'], ['pink', 'Pink'], ['purple', 'Purple']];
-const START_PAGES = [['water', 'Water'], ['running', 'Running'], ['notes', 'Notes'], ['workout', 'Workout'], ['calendar', 'Water calendar']];
+const START_PAGES = [['water', 'Water'], ['todo', 'To-do'], ['notes', 'Notes'], ['calendar', 'Water calendar']];
 const box = (id, title, dot, body, sub = '') =>
   `<section class="set-box" id="${id}" aria-labelledby="${id}-h"><div class="set-head"><i class="set-dot ${dot}"></i><h2 id="${id}-h">${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
 const numRow = (id, label, value, unit, attrs) =>
@@ -44,7 +44,7 @@ export function mountSettings(view) {
         </div>
       </div>
       <div class="set-row"><div><b>Protected from clean-up</b><small>Chrome won't clear it to free space</small></div><span id="persistState">Checking…</span></div>
-      <button class="set-row link" id="openTrash"><div><b>Trash</b><small>Deleted drinks, runs and notes · 30 days</small></div><span>${trashCount} item${trashCount === 1 ? '' : 's'} ›</span></button>
+      <button class="set-row link" id="openTrash"><div><b>Trash</b><small>Deleted drinks, to-dos and notes · 30 days</small></div><span>${trashCount} item${trashCount === 1 ? '' : 's'} ›</span></button>
       <p class="hint">Saved in Chrome at <b>${esc(location.host)}</b>. Clearing Chrome's data for this site clears every app at this address, so keep backups.</p>`)}
     ${box('setGeneral', 'General', 'grey', `
       <div class="themes" id="themePick">${THEMES.map((t) => `
@@ -68,17 +68,14 @@ export function mountSettings(view) {
         <button class="custom-btn" id="addType">+ Add a drink type (juice, ayran…)</button>
         ${(s.drinkTypes || []).some((t) => t.hidden) ? `<div class="hidden-types" id="hiddenTypes"><span>Removed:</span>${s.drinkTypes.filter((t) => t.hidden).map((t) => `<button class="pill" data-unhide="${t.id}">${esc(t.name)} · bring back</button>`).join('')}</div>` : ''}
       </div>`)}
-    ${box('setRun', 'Running', 'run', `
-      ${numRow('runGoalIn', 'Weekly goal', s.runGoal, 'km', 'min="1" max="200" step="1"')}
-      ${numRow('runBonusIn', 'Bonus lap', s.runBonus, 'km', 'min="1" max="100" step="1"')}
-      <p class="hint">A new goal counts from this week. Past weeks keep theirs.</p>`)}
+    ${box('setTodo', 'To-do', 'todo', `
+      <div class="group"><span>Kind for new to-dos</span><div class="kind-pick" id="todoKindPick">${TODO_KIND_IDS.map((k) =>
+        `<button type="button" class="kchip-t${(s.todoKind || 'have') === k ? ' on' : ''}" data-kind="${k}" aria-pressed="${(s.todoKind || 'have') === k}" style="--k:${TODO_KINDS[k].color}"><i class="kdot" style="background:${TODO_KINDS[k].color}"></i>${TODO_KINDS[k].name}</button>`).join('')}</div></div>
+      <p class="hint">Repeating to-dos move to their next day when you tick them.</p>`)}
     ${box('setNotes', 'Notes', 'note', `
       <div class="group"><span>Colour for new notes</span><div class="swatches big" id="noteColorPick">${NOTE_COLOURS.map(([c, n]) =>
         `<button type="button" class="swatch-dot c-${c} ${s.noteColor === c ? 'on' : ''}" data-nc="${c}" aria-label="${n}" aria-pressed="${s.noteColor === c}"></button>`).join('')}</div></div>`)}
-    ${box('setWorkout', 'Workout', 'wk', `
-      <div class="set-row"><span>Types</span><span class="type-legend">${WTYPE_IDS.map((t) => `<span><i style="background:${WTYPES[t].color}"></i>${WTYPES[t].name}</span>`).join('')}</span></div>
-      <a class="set-row link" href="#/workout/list" id="setWorkouts"><span>Workouts</span><b>${state.workouts.length} ›</b></a>
-      <a class="set-row link" href="#/workout/moves" id="setMoves"><span>Moves<small>${state.moves.filter((m) => m.archived).length} archived · in the Moves page</small></span><b>${state.moves.filter((m) => !m.archived).length} ›</b></a>`)}
+    <p class="hint center">Running and Workout are in the <a href="../training-app/">Training app</a> now.</p>
     ${box('setAbout', 'About', 'grey', `<div class="set-row"><span>Version</span><b id="appVersion">${esc(APP_VERSION)}</b></div>`)}
     </div>`;
     wire(s);
@@ -161,15 +158,7 @@ export function mountSettings(view) {
     };
     if ($('hiddenTypes')) $('hiddenTypes').onclick = (ev) => { const b = ev.target.closest('[data-unhide]'); if (b) updateDrinkType(b.dataset.unhide, { hidden: false }); };
     // running
-    $('runGoalIn').onchange = () => {
-      const v = Math.round(Number($('runGoalIn').value) * 10) / 10;
-      if (v >= 1 && v <= 200) setRunGoal({ goal: v }); else { $('runGoalIn').value = s.runGoal; showToast('Pick a goal between 1 and 200 km'); }
-    };
-    $('runBonusIn').onchange = () => {
-      const v = Math.round(Number($('runBonusIn').value) * 10) / 10;
-      if (v >= 1 && v <= 100) setRunGoal({ bonus: v }); else { $('runBonusIn').value = s.runBonus; showToast('Pick a bonus lap between 1 and 100 km'); }
-    };
-    // notes
+    $('todoKindPick').onclick = (ev) => { const b = ev.target.closest('[data-kind]'); if (b) setSetting('todoKind', b.dataset.kind); };
     $('noteColorPick').onclick = (ev) => { const b = ev.target.closest('[data-nc]'); if (b) setSetting('noteColor', b.dataset.nc); };
   }
 
@@ -299,8 +288,8 @@ async function openTrash() {
   const when = (t) => `${new Date(t.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hhmm(t.ts)}`;
   const rows = items.map((t) => `
     <li class="entry">
-      <div class="ico ${t.kind === 'run' ? 'run' : t.kind === 'note' ? 'note-ico c-' + esc(t.color || 'plain') : ['move', 'workout', 'session'].includes(t.kind) ? 'wk' : ''}">${t.kind === 'run' ? icons.run : t.kind === 'note' ? icons.note : ['move', 'workout', 'session'].includes(t.kind) ? icons.dumb : icons.cup(20)}</div>
-      <div class="what"><b>${t.kind === 'move' ? `Move · ${esc(t.name)}` : t.kind === 'workout' ? `Workout · ${esc(t.name)}` : t.kind === 'session' ? `Log · ${esc(t.name)}` : t.kind === 'run' ? `${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? esc(String(t.text).slice(0, 40)) + (String(t.text).length > 40 ? '…' : '') : (t.type && t.type !== 'water' ? esc(drinkLook(t).name) + ' · ' : '') + fmtMl(t.ml)}</b><span>${when(t)} · ${daysLeft(t)} days left</span></div>
+      <div class="ico ${t.kind === 'note' ? 'note-ico c-' + esc(t.color || 'plain') : t.kind === 'todo' ? 'todo-ico' : ''}">${t.kind === 'note' ? icons.note : t.kind === 'todo' ? icons.check('var(--text-2)') : icons.cup(20)}</div>
+      <div class="what"><b>${t.kind === 'todo' ? `To-do · ${esc(t.title)}` : t.kind === 'note' ? esc(String(t.text).slice(0, 40)) + (String(t.text).length > 40 ? '…' : '') : (t.type && t.type !== 'water' ? esc(drinkLook(t).name) + ' · ' : '') + fmtMl(t.ml)}</b><span>${when(t)} · ${daysLeft(t)} days left</span></div>
       <button class="restore" data-restore="${t.id}">Restore</button>
     </li>`).join('');
   openSheet(`
@@ -314,8 +303,8 @@ async function openTrash() {
         if (!b) return;
         const t = await restoreItem(b.dataset.restore);
         b.closest('li').remove();
-        if (t && ['move', 'workout', 'session'].includes(t.kind)) { showToast(`Restored ${t.name}`); return; }
-        if (t) showToast(t.kind === 'run' ? `Restored the ${Number(t.km).toFixed(1)} km run` : t.kind === 'note' ? 'Restored the note' : `Restored ${fmtMl(t.ml)}`);
+        if (t && t.kind === 'todo') { showToast(`Restored ${t.title}`); return; }
+        if (t) showToast(t.kind === 'note' ? 'Restored the note' : `Restored ${fmtMl(t.ml)}`);
         if (!$('trashList').children.length) $('trashList').innerHTML = '<li class="empty">Trash is empty.</li>';
       };
       const empty = $('emptyTrash');

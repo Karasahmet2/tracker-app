@@ -1,56 +1,40 @@
 // =========================================================
-// Start-up and pages. Each page has an address:
-//   #/water       Today (bottles, cups)
-//   #/water/log   Today's log
-//   #/running     Running (coming next)
-//   #/calendar/month|week|day/YYYY-MM-DD   Calendar (also /calendar/run/…)
-//   #/notes, #/notes/YYYY-MM-DD           Notes (jump to a day)
-//   #/calendar/notes/month/YYYY-MM-DD     Notes calendar
-//   #/workout …                           Workout (Update 10): main page, /list, /edit/ID|new,
-//                                         /moves, /do/SESSION, /session/SESSION
-//   #/calendar/workout/month/YYYY-MM-DD   Workout calendar
+// Tracker: start-up and pages. Each page has an address:
+//   #/water, #/water/log[/YYYY-MM-DD]          Water today, and any day's log
+//   #/calendar/month|week|day/YYYY-MM-DD       Water calendar
+//   #/todo                                     To-do list (Update 11)
+//   #/calendar/todo/month/YYYY-MM-DD           To-do calendar
+//   #/notes, #/notes/YYYY-MM-DD                Notes (jump to a day)
+//   #/calendar/notes/month/YYYY-MM-DD          Notes calendar
+//   #/settings                                 Settings
 // Calendars open from the calendar button at the top of each page.
+// Running and Workout moved to the Training app in Update 11.
 // =========================================================
 import { load, onChange, state, setSetting } from './state.js';
 import { $, dayKey, handleBack, isSheetOpen, showToast } from './ui.js';
 import { mountToday, mountLog } from './water.js';
 import { mountCalendar } from './calendar.js';
-import { mountRunning } from './running.js';
-import { mountRunCalendar } from './runcal.js';
 import { mountNotes } from './notes.js';
 import { mountNotesCalendar } from './notescal.js';
 import { applyTheme } from './themes.js';
 import { askPersist, checkPersisted, backupDue, hasAnyData } from './safety.js';
 import { openBackup, mountSettings } from './settings.js';
-import { mountWorkout, mountWorkoutList, mountWorkoutEdit, mountMoves } from './workout.js';
-import { mountSessionLog, mountSessionDone } from './wlog.js';
-import { mountWorkoutCalendar } from './wcal.js';
+import { mountTodo } from './todo.js';
+import { mountTodoCalendar } from './todocal.js';
 
 const routes = {
   '/water': { tab: 'water', mount: mountToday },
   '/water/log': { tab: 'water', mount: mountLog },
-  '/running': { tab: 'running', mount: mountRunning },
   '/calendar': { tab: 'water', mount: mountCalendar },        // takes /view/date after it
-  '/calendar/run': { tab: 'running', mount: mountRunCalendar },
   '/notes': { tab: 'notes', mount: mountNotes },
   '/calendar/notes': { tab: 'notes', mount: mountNotesCalendar },
-  '/workout': { tab: 'workout', mount: mountWorkout },
-  '/workout/list': { tab: 'workout', mount: mountWorkoutList },
-  '/workout/edit': { tab: 'workout', mount: mountWorkoutEdit },
-  '/workout/moves': { tab: 'workout', mount: mountMoves },
-  '/workout/do': { tab: 'workout', mount: mountSessionLog },
-  '/workout/session': { tab: 'workout', mount: mountSessionDone },
-  '/calendar/workout': { tab: 'workout', mount: mountWorkoutCalendar },
+  '/todo': { tab: 'todo', mount: mountTodo },
+  '/calendar/todo': { tab: 'todo', mount: mountTodoCalendar },
   '/settings': { tab: null, mount: mountSettings }
 };
 
 let page = null;                  // { update, destroy } of the page on screen
 let lastDay = dayKey(Date.now());
-
-function comingSoon(view, title, text) {
-  view.innerHTML = `<div class="soon"><h1>${title}</h1><p>${text}</p><a class="btn primary" href="#/water" style="display:flex;align-items:center;justify-content:center;padding:0 24px;text-decoration:none;margin-top:8px">Back to Water</a></div>`;
-  return { update() {}, destroy() {} };
-}
 
 // Finds the page for the address. Anything after a known page is passed on,
 // e.g. #/calendar/day/2026-11-17 → calendar page with ['day', '2026-11-17'].
@@ -88,7 +72,7 @@ function stampDepth() {
 
 async function start() {
   // a copy of the app from before Update 7 is still open and holding the data
-  window.addEventListener('tracker:blocked', () => {
+  window.addEventListener('app:blocked', () => {
     $('view').innerHTML = `<div class="soon"><h1>Close the other copy</h1><p>Another copy of this app is still open (in Chrome or as the installed app). Close it from your recent apps, and this one will open. Your data is safe.</p></div>`;
   });
   try {
@@ -100,7 +84,7 @@ async function start() {
   applyTheme(state.settings.theme);
   onChange(() => { if ((document.documentElement.dataset.theme || 'midnight') !== state.settings.theme) applyTheme(state.settings.theme); });
   // Update 8: open on the start page chosen in Settings
-  const START = { water: '#/water', running: '#/running', notes: '#/notes', workout: '#/workout', calendar: '#/calendar' };
+  const START = { water: '#/water', todo: '#/todo', notes: '#/notes', calendar: '#/calendar' };
   if (!location.hash) history.replaceState({ depth: 0 }, '', START[state.settings.startPage] || '#/water');
   else if (!history.state) history.replaceState({ depth: 0 }, '');
   sessionStorage.setItem('depth', String(history.state.depth));
@@ -127,7 +111,7 @@ async function start() {
   if (!(await checkPersisted())) askPersist();
   setTimeout(() => {
     // never cover another message (like "Added 330 ml · Undo"); tests switch these off
-    if ($('toastSlot').innerHTML || sessionStorage.getItem('trackerQuiet') === '1') return;
+    if ($('toastSlot').innerHTML || sessionStorage.getItem('quiet') === '1') return;
     if (!hasAnyData() && !state.settings.welcomeSeen) {
       showToast('Starting fresh? If you had data before, restore a backup.', { action: { label: 'Restore', fn: openBackup }, ms: 9000 });
       setSetting('welcomeSeen', true);
@@ -152,7 +136,7 @@ function registerServiceWorker() {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   if (sessionStorage.getItem('justUpdated')) {
     sessionStorage.removeItem('justUpdated');
-    import('./version.js').then(({ APP_VERSION }) => showToast(`Updated to ${APP_VERSION}`));
+    import('./config.js').then(({ APP_VERSION }) => showToast(`Updated to ${APP_VERSION}`));
   }
 }
 

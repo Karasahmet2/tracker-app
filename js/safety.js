@@ -22,7 +22,7 @@ export async function askPersist() {
 }
 
 const WEEK = 7 * 864e5;
-export const hasAnyData = () => state.drinks.length + state.runs.length + state.notes.length > 0;
+export const hasAnyData = () => ['drinks', 'notes', 'todos', 'runs', 'moves', 'workouts', 'sessions'].some((k) => (state[k] || []).length);
 export function backupDue(now = Date.now()) {
   if (!hasAnyData()) return false;
   const last = state.settings.lastBackup || 0;

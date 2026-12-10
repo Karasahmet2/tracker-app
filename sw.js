@@ -1,9 +1,10 @@
 // =========================================================
 // Offline support. Saves the app files on the phone.
-// Raise VERSION by one in every update (and in js/version.js):
+// Raise VERSION in every update (and in js/config.js):
 // that's what tells phones a new version exists.
 // =========================================================
-const VERSION = 'tracker-v10.2';
+const VERSION = 'tracker-v11';
+const PREFIX = 'tracker-';          // the Training app at the same address has its own caches
 
 const FILES = [
   './',
@@ -14,20 +15,19 @@ const FILES = [
   './js/ui.js',
   './js/db.js',
   './js/state.js',
+  './js/config.js',
+  './js/habits.js',
   './js/water.js',
-  './js/settings.js',
-  './js/backup.js',
   './js/calendar.js',
-  './js/themes.js',
-  './js/running.js',
-  './js/runcal.js',
+  './js/calshell.js',
+  './js/todo.js',
+  './js/todocal.js',
   './js/notes.js',
   './js/notescal.js',
-  './js/workout.js',
-  './js/wlog.js',
-  './js/wcal.js',
+  './js/settings.js',
+  './js/backup.js',
+  './js/themes.js',
   './js/safety.js',
-  './js/version.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png'
@@ -42,7 +42,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== VERSION + '-fonts').map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== VERSION && k !== VERSION + '-fonts').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req))
+      caches.open(VERSION).then((c) => c.match(req, { ignoreSearch: true })).then((hit) => hit || fetch(req))
     );
     return;
   }
