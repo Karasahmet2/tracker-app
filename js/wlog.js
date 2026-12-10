@@ -246,13 +246,22 @@ function openBlockSheet(x, b) {
 // =========================================================
 export function mountSessionDone(view, params = []) {
   const id = params[0];
+  let draft = null;              // while editing: a copy of each block's set log
   const draw = () => {
     const x = sessionById(id);
     if (!x) { view.innerHTML = `<header class="subhead"><button class="icon-btn ghost" id="backBtn" aria-label="Back">${icons.back}</button><div class="sh-title"><h1>Workout</h1></div></header><p class="empty">This workout log isn't here any more.</p>`; $('backBtn').onclick = () => goBack('/workout'); return; }
     if (!x.end) { location.replace('#/workout/do/' + x.id); return; }
     const st = sessionStats(x);
     const day = new Date(x.ts).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    const rows = x.blocks.filter((b) => !b.removed && b.log.length).flatMap((b) => b.items.map((it, i) => {
+    const logged = x.blocks.filter((b) => !b.removed && b.log.length);
+    // Edit: every set's reps (or seconds) and weight can be fixed
+    const editRows = () => logged.map((b) => b.items.map((it, i) => `
+      <li class="er-item"><span class="dr-name">${esc(it.name)}</span>
+        ${draft[b.id].map((sl, n) => `<div class="er-set"><span>Set ${n + 1}</span>
+          <label class="fbox"><span>${it.mode === 'time' ? 'Seconds' : 'Reps'}</span><input type="number" inputmode="numeric" min="0" data-b="${b.id}" data-n="${n}" data-i="${i}" data-k="v" value="${sl.items[i]?.v ?? 0}" aria-label="${esc(it.name)} set ${n + 1} ${it.mode === 'time' ? 'seconds' : 'reps'}"></label>
+          <label class="fbox"><span>Weight kg</span><input type="number" inputmode="decimal" min="0" step="0.5" data-b="${b.id}" data-n="${n}" data-i="${i}" data-k="kg" value="${sl.items[i]?.kg || ''}" placeholder="—" aria-label="${esc(it.name)} set ${n + 1} weight"></label></div>`).join('')}
+      </li>`).join('')).join('');
+    const rows = draft ? editRows() : logged.flatMap((b) => b.items.map((it, i) => {
       const kgs = [...new Set(b.log.map((s) => s.items[i]?.kg || 0))].filter(Boolean);
       const vals = b.log.map((s) => s.items[i]?.v ?? '–');
       const short = b.log.some((s) => (s.items[i]?.v ?? 0) < target(it));
@@ -265,7 +274,10 @@ export function mountSessionDone(view, params = []) {
         <button class="icon-btn ghost" id="backBtn" aria-label="Back">${icons.back}</button>
         <div class="sh-title"><h1>${esc(x.name)}</h1><span>${day} · ${hhmm(x.ts)} – ${hhmm(x.end)}</span></div>
       </header>
-      <div class="done-hero"><span class="done-check" style="background:${tdotColor(x.type)}">✓</span><b>Workout done</b></div>
+      <div class="done-hero"><span class="done-check" style="background:${tdotColor(x.type)}">✓</span><b>${draft ? 'Editing' : 'Workout done'}</b>
+        <span class="dh-btns">${draft
+          ? `<button class="pill small" id="cancelEdit">Cancel</button><button class="pill small save" id="saveEdit">Save</button>`
+          : `<button class="pill small" id="editLog">✎ Edit</button><button class="pill small danger" id="delSession">Delete</button>`}</span></div>
       <div class="wbrief big"><span><b>${st.moves}</b>moves</span><span><b>${st.sets}</b>sets</span><span><b>${st.min}</b>min</span></div>
       <ul class="done-rows" id="doneRows">${rows || '<li class="empty small">No sets logged.</li>'}</ul>
       ${pend ? `
@@ -275,14 +287,39 @@ export function mountSessionDone(view, params = []) {
         <div class="btn-row"><button class="btn amber" id="applyChanges"${workoutById(x.workoutId) ? '' : ' disabled'}>Update the workout</button><button class="btn" id="keepChanges">Only this time</button></div>
         <small>Either way, this log keeps exactly what you did.</small>
       </section>` : ''}
-      <label class="fl note-fl">Note<textarea id="sessNote" class="text-in" rows="2" maxlength="500" placeholder="Felt strong, left wrist a bit sore…">${esc(x.note || '')}</textarea></label>
-      ${current.length ? `<section class="wk-current"><div class="wk-sec-head"><b>Keep going?</b><span>or go for your run</span></div><ul class="wlist" id="keepList">${current.map((w) => workoutCard(w, { menu: false })).join('')}</ul></section>` : ''}
-      <div class="lg-bottom">
-        <a class="btn primary wk" href="#/workout" id="doneToday">Done</a>
-        <button class="btn danger" id="delSession">Delete this log</button>
-      </div>`;
+      <label class="fl note-fl">Note<textarea id="sessNote" class="text-in grow" rows="3" maxlength="2000" placeholder="Felt strong, left wrist a bit sore…">${esc(x.note || '')}</textarea></label>
+      ${current.length && !draft ? `<section class="wk-current"><div class="wk-sec-head"><b>Keep going?</b><span>or go for your run</span></div><ul class="wlist" id="keepList">${current.map((w) => workoutCard(w, { menu: false })).join('')}</ul></section>` : ''}
+      <div class="page-end"></div>`;
     $('backBtn').onclick = () => goBack('/workout');
-    $('sessNote').onchange = () => { x.note = $('sessNote').value; saveSession(x); };
+    // the note grows with its text instead of scrolling in a small box
+    const note = $('sessNote');
+    const grow = () => { note.style.height = 'auto'; note.style.height = note.scrollHeight + 2 + 'px'; };
+    grow();
+    note.oninput = grow;
+    note.onchange = () => { x.note = note.value; saveSession(x); };
+    if (draft) {
+      $('doneRows').oninput = (ev) => {
+        const f = ev.target.closest('[data-k]'); if (!f) return;
+        const sl = draft[f.dataset.b][Number(f.dataset.n)];
+        const i = Number(f.dataset.i);
+        sl.items[i] = sl.items[i] || { v: 0, kg: 0 };
+        sl.items[i][f.dataset.k] = f.dataset.k === 'kg' ? Math.max(0, Math.round((Number(f.value) || 0) * 2) / 2) : Math.max(0, Math.round(Number(f.value) || 0));
+      };
+      $('cancelEdit').onclick = () => { draft = null; draw(); };
+      $('saveEdit').onclick = async () => {
+        logged.forEach((b) => { b.log = draft[b.id]; });
+        draft = null;
+        await saveSession(x);
+        showToast('Saved your changes to this log');
+      };
+    } else {
+      $('editLog').onclick = () => {
+        draft = {};
+        logged.forEach((b) => { draft[b.id] = JSON.parse(JSON.stringify(b.log)); });
+        draw();
+      };
+      $('delSession').onclick = () => confirmDelete(x);
+    }
     if ($('applyChanges')) $('applyChanges').onclick = async () => {
       await applySessionToWorkout(x);
       x.decided = true; await saveSession(x);
@@ -293,13 +330,28 @@ export function mountSessionDone(view, params = []) {
       const s = ev.target.closest('[data-start]'); if (s) { startWorkout(s.dataset.start); return; }
       const o = ev.target.closest('[data-open]'); if (o) location.hash = '#/workout/edit/' + o.dataset.open;
     };
-    $('delSession').onclick = async () => {
-      await deleteSession(x.id);
-      showToast('Deleted the workout log', { undo: () => restoreItem(x.id) });
-      location.replace('#/workout');
-    };
   };
   draw();
-  return { update: () => { if (document.activeElement?.id !== 'sessNote') draw(); }, destroy() {} };
+  // don't redraw under your fingers while you type a note or fix a set
+  return { update: () => { if (!draft && document.activeElement?.id !== 'sessNote') draw(); }, destroy() {} };
+}
+
+// "Are you sure?" before a log is deleted
+function confirmDelete(x) {
+  openSheet(`
+    <div class="sheet-head"><h2>Delete this log?</h2><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
+    <p class="hint">${esc(x.name)} · ${new Date(x.ts).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. It goes to the Trash for 30 days, so you can still bring it back.</p>
+    <div class="btn-row"><button class="btn" data-close id="keepLog">Keep it</button><button class="btn danger-fill" id="confirmDel">Delete log</button></div>`, {
+    label: 'Delete this log?',
+    onMount: () => {
+      $('confirmDel').onclick = async () => {
+        await deleteSession(x.id);
+        closeThen(() => {
+          location.replace('#/workout');
+          showToast('Deleted the workout log', { undo: () => restoreItem(x.id) });
+        });
+      };
+    }
+  });
 }
 const tdotColor = (t) => ({ push: '#F2617A', pull: '#7C8CF8', legs: '#5BD18B', core: '#F5C344' }[t] || '#2EC4B6');

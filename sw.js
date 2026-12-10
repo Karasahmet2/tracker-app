@@ -3,7 +3,7 @@
 // Raise VERSION by one in every update (and in js/version.js):
 // that's what tells phones a new version exists.
 // =========================================================
-const VERSION = 'tracker-v10.1';
+const VERSION = 'tracker-v10.2';
 
 const FILES = [
   './',

@@ -82,6 +82,13 @@ The `tests/`, `package.json` and `node_modules/` folders don't affect the app. D
 
 ## Updates
 
+### Update 10.2 · tracker-v10.2 — a finished workout
+- **✎ Edit** and **Delete** now sit next to "✓ Workout done" (the Done and Delete this log buttons at the bottom are gone; the back arrow takes you out).
+- **Edit** lets you fix each set's reps (or seconds) and weight; Save or Cancel.
+- **Delete** asks "Delete this log?" first (Keep it / Delete log). Deleted logs go to the Trash for 30 days, with Undo.
+- The **note** grows with its text instead of scrolling in a small box.
+- Test: t39.
+
 ### Update 10.1 · tracker-v10.1 — fix: can't save a new move
 - On a phone, sheets taller than the screen (New move, Add moves) couldn't be scrolled with a finger, so **Save move** was out of reach. Tall sheets now scroll up and down (pull down from the top strip to close), and the main button stays pinned at the bottom.
 - Test: t35 checks the sheet scrolls and Save is on screen.
